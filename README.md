@@ -1,8 +1,10 @@
 # ImageRetrieval
 
-## 1. Cài đặt
+Tìm frame trong 5.000 ảnh Castle5000 bằng ảnh, caption hoặc Hybrid. API, dữ liệu và web chạy trên máy của bạn. Chọn GPU laptop hoặc GPU Kaggle cho phần chạy model.
 
-Cần Python 3.11–3.12 và Node.js 22+. Chạy PowerShell tại thư mục repo:
+## 1. Cài đặt trên Windows
+
+Cần Git, Python 3.11–3.12 và Node.js 22.12+. Chạy PowerShell tại thư mục repo. Bộ ảnh tải khoảng 1,5 GB, các gói vector khoảng 175 MB. Chừa thêm dung lượng cho file giải nén, index và model.
 
 ```powershell
 git clone https://github.com/UIT-Entropy/ImageRetrieval.git
@@ -16,94 +18,78 @@ npm --prefix frontend run build
 python source/image_retrieval/download_data.py
 ```
 
-Lệnh tải data lấy bộ Castle5000 đã xử lý (5.000 ảnh, metadata, object/color và embedding) vào thư mục local. Không cần chạy lại indexing nếu dùng artifact public hiện có.
+Tải vector đã tính sẵn và dựng Qdrant local. Chạy một lần trên mỗi máy.
 
-## 2. Chạy model trên GPU laptop
+```powershell
+$out = 'source/image_retrieval/output'
+$release = 'https://github.com/UIT-Entropy/ImageRetrieval/releases/download/data-v1'
 
-Local dùng multi-index đã dựng ở mục 3.2; không nạp Qwen8B. Cài PyTorch CUDA phù hợp driver/GPU, sau đó:
+curl.exe -fL "$release/multi-embeddings.zip" -o "$out/multi-embeddings.zip"
+if ($LASTEXITCODE) { throw 'Tải vector ảnh thất bại' }
+Expand-Archive "$out/multi-embeddings.zip" -DestinationPath $out -Force
+python source/image_retrieval/build_index.py --artifacts "$out/image_retrieval_output" --embeddings "$out/multi-embeddings/embeddings" --output "$out/multi-index"
+```
+
+Trong `.env` đặt `IMAGE_MULTI_INDEX=source/image_retrieval/output/multi-index`. Nếu muốn dùng **Caption hoặc Hybrid**, dựng thêm index caption ở mục 3.
+
+## 2. Chạy bằng GPU laptop
+
+Dùng NVIDIA GPU và driver hỗ trợ CUDA phù hợp. Ví dụ dưới đây dùng CUDA 12.8. Qwen VL 2B chạy NF4 4-bit, cùng SigLIP2, EVA-CLIP và DFN-CLIP.
 
 ```powershell
 python -m pip install torch==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cu128
 python -m pip install -r source/image_retrieval/requirements-gpu.txt
+python -m source.image_retrieval --profile local --smoke
+python -m source.image_retrieval --profile local
 ```
 
-Trong `.env`, đặt `IMAGE_MULTI_INDEX` tới index local và giữ `IMAGE_LOCAL_MODEL_CACHE=2`. Qwen2B dùng NF4 4-bit; SigLIP2, EVA-CLIP và DFN-CLIP chạy FP16. Local chỉ cung cấp Qwen2B và các model nhỏ; Qwen8B chỉ có trong Kaggle profile.
+Nếu thiếu VRAM, đặt `IMAGE_LOCAL_MODEL_CACHE=1` rồi khởi động lại. Encoder caption 4B dùng worker Kaggle ở mục 3.
+
+## 3. Chạy bằng GPU Kaggle
+
+Mỗi bạn bật GPU và Internet trên Kaggle, tạo API token rồi điền `KAGGLE_USERNAME` và `KAGGLE_API_TOKEN` trong `.env`. Toàn bộ worker dùng cùng tài khoản mặc định. Có thể điền thêm `KAGGLE_USERNAME_2` và `KAGGLE_API_TOKEN_2` hoặc cặp biến đuôi `_3` để chia tài khoản. Giữ `.env` riêng trên máy.
+
+| Số worker | Slot 1 | Slot 2 | Slot 3 |
+| --- | --- | --- | --- |
+| 2 | Qwen Embedding 4B cho caption | Qwen VL 2B, reranker và model nhỏ | |
+| 3 | Qwen Embedding 4B cho caption | Qwen VL 2B và reranker | SigLIP2, EVA, DFN |
+
+Dựng index caption một lần với vector tải sẵn.
 
 ```powershell
-python source/image_retrieval/serve.py --profile local --smoke
-python source/image_retrieval/serve.py --profile local
+$out = 'source/image_retrieval/output'
+curl.exe -fL 'https://github.com/UIT-Entropy/ImageRetrieval/releases/download/data-v1/caption-qwen4b.zip' -o "$out/caption-qwen4b.zip"
+if ($LASTEXITCODE) { throw 'Tải vector caption thất bại' }
+Expand-Archive "$out/caption-qwen4b.zip" -DestinationPath $out -Force
+python source/image_retrieval/caption_index.py "$out/captions_castle5000.json" "$out/caption-kaggle-qwen4b"
 ```
 
-Mở **http://127.0.0.1:8100/images**. Backend giữ tối đa hai model trong VRAM và tự giải phóng model cũ nếu thiếu bộ nhớ; đổi model lần đầu có thể cần thời gian nạp. Nếu gặp CUDA OOM, đặt `IMAGE_LOCAL_MODEL_CACHE=1` rồi khởi động lại.
-
-## 3. Chạy API local, dùng GPU Kaggle
-
-API, SQLite/Qdrant và UI chạy local; model chạy trên Kaggle GPU. Cần Kaggle API token và quyền GPU. Chỉ dùng token của chính bạn: điền `KAGGLE_USERNAME` và `KAGGLE_API_TOKEN` trong `.env`. Không commit `.env`.
-
-### 3.1. Chọn cấu hình 2 hoặc 3 API
-
-- **2 API:** slot 1 chạy Qwen3-VL 8B embedding + reranker; slot 2 chạy Qwen3-VL 2B embedding + reranker và SigLIP2, EVA-CLIP, DFN-CLIP.
-- **3 API:** slot 1 chạy Qwen3-VL 8B; slot 2 chạy Qwen3-VL 2B embedding + reranker; slot 3 chạy SigLIP2, EVA-CLIP, DFN-CLIP.
-
-Có thể dùng cùng một tài khoản Kaggle cho nhiều notebook. Slot 1 dùng `KAGGLE_USERNAME`/`KAGGLE_API_TOKEN`; slot 2 và 3 mặc định dùng chung credential này. Nếu cần tách tài khoản, điền thêm `KAGGLE_USERNAME_2`/`KAGGLE_API_TOKEN_2` hoặc `_3`. Notebook private bật Internet và GPU T4; lệnh push tạo notebook mới trong tài khoản tương ứng.
-
-### 3.2. Tạo index cho các embedding model
-
-Chỉ cần làm một lần, hoặc làm lại khi đổi bộ ảnh/model. Index được tạo từ dataset Castle5000, không cần tải ảnh lên từng notebook:
+Đặt `IMAGE_GPU_WORKERS=2` hoặc `3` trong `.env` và dùng cùng số đó ở lệnh sau. `push` gửi notebook private. `connect` chờ GPU, kiểm tra model rồi ghi kết nối local.
 
 ```powershell
-python source/image_retrieval/manage_workers.py push --index --slot 1
-```
-
-Đợi notebook Kaggle hoàn tất. Lấy `owner/notebook-slug` từ link được in ra rồi tải output và dựng index local:
-
-```powershell
-kaggle kernels output owner/notebook-slug -p source/image_retrieval/output/multi-embeddings
-python source/image_retrieval/build_index.py --artifacts source/image_retrieval/output/image_retrieval_output --embeddings source/image_retrieval/output/multi-embeddings/embeddings --output source/image_retrieval/output/multi-index
-```
-
-Nếu notebook embedding đã chạy trước đó, bỏ qua bước này. Nếu cần tiếp tục từ output checkpoint, truyền `--resume owner/notebook-slug` vào lệnh `push --index`.
-
-Trong `.env`, trỏ `IMAGE_MULTI_INDEX` đến index vừa tạo, ví dụ:
-
-```dotenv
-IMAGE_MULTI_INDEX=source/image_retrieval/output/multi-index
-```
-
-### 3.3. Push và kết nối worker
-
-Chọn **một** topology, đặt `IMAGE_GPU_WORKERS` trong `.env` bằng 2 hoặc 3, rồi chạy đúng số slot:
-
-```powershell
-$workerCount = 2 # đổi thành 3 nếu dùng topology 3 API
-1..$workerCount | ForEach-Object {
-    python source/image_retrieval/manage_workers.py push --workers $workerCount --slot $_
+$workerCount = 2
+foreach ($slot in 1..$workerCount) {
+    python source/image_retrieval/manage_workers.py push --workers $workerCount --slot $slot
+    if ($LASTEXITCODE) { throw "Push slot $slot thất bại" }
 }
-1..$workerCount | ForEach-Object {
-    python source/image_retrieval/manage_workers.py connect --workers $workerCount --slot $_
+foreach ($slot in 1..$workerCount) {
+    python source/image_retrieval/manage_workers.py connect --workers $workerCount --slot $slot
+    if ($LASTEXITCODE) { throw "Kết nối slot $slot thất bại" }
 }
-```
-
-`connect` đợi worker khởi động, kiểm tra model rồi lưu kết nối cục bộ. Khi notebook/tunnel hết hạn, chạy lại `push` và `connect` cho slot đó.
-
-### 3.4. Mở web và chọn model
-
-```powershell
-npm --prefix frontend run build
 python -m source.image_retrieval --profile multi
 ```
 
-Mở **http://127.0.0.1:8100/images**. Sau khi mở web hoặc reconnect worker, chạy thử mỗi model định dùng khoảng 2–3 lượt để làm ấm kết nối. Lượt đầu có thể chậm do worker/tunnel vừa khởi động; các lượt lặp cùng model và query sẽ nhanh hơn nhờ cache embedding local. Ctrl+S mở tùy chọn model tìm kiếm, ensemble, số kết quả Top K và reranker K. Khi đổi từ 2 sang 3 API (hoặc ngược lại), cập nhật `IMAGE_GPU_WORKERS`, kết nối đủ slot rồi khởi động lại backend.
+Khi tunnel hết hạn, chạy lại `push` và `connect` cho slot đó. Sau khi mở web hoặc nối lại worker, tìm thử vài lượt với mỗi model định dùng để warm up.
 
-Đo p50, p95 và Recall@20 trên bộ query gán nhãn bằng:
+## 4. Dùng web
 
-```powershell
-python source/image_retrieval/benchmark_search.py queries.json
-```
+Mở [ImageRetrieval](http://127.0.0.1:8100/images). Chọn **Luyện tập** hoặc đăng nhập **DRES**, chọn Evaluation nếu có nhiều phiên. **Nộp QA** gửi câu trả lời chữ. Nút gửi trên ảnh nộp frame.
 
-Mỗi mục trong file JSON có `query` và danh sách `image_ids` đúng nếu đã gán nhãn. Lưu ý: với Kaggle, thời gian encode một query warm thường dưới một giây; độ trễ còn dao động theo tunnel. Ensemble gửi yêu cầu đồng thời, nhưng các model đặt chung một GPU sẽ lần lượt dùng GPU đó.
+- **Ctrl+S** mở tìm kiếm. Chọn **Hybrid · Caption + Ảnh** và Top 20 để bắt đầu. Với câu nhiều người, nhập dấu hiệu riêng nhất làm query rồi thêm mỗi người một hint.
+- **Lịch sử → Tạo phiên** để đặt tên câu. Mỗi phiên lưu 20 lượt gần nhất cùng các trang BXH đã xem trên trình duyệt này. Mở lại BXH giữ nguyên thứ hạng và điểm. Lượt dùng ảnh upload bỏ qua lịch sử.
+- Trong ảnh phóng to, **A/D** chuyển theo hạng và **←/→** xem frame liền kề. **Preview** ẩn bảng chi tiết.
 
-## 4. Gắn Codex cho chat
+### Agent tùy chọn
 
 ```powershell
 npm install -g @openai/codex
@@ -111,55 +97,7 @@ codex login
 codex login status
 ```
 
-Đăng nhập ChatGPT có quyền dùng `gpt-6-luna`. Backend tự dùng Codex CLI khi gửi chat; không cần OpenAI API key. Nếu CLI không nằm trên PATH, điền `CODEX_QUERY_EXECUTABLE` trong `.env` và khởi động lại API.
-
-
-## 5. Tìm ảnh với nhiều model trên Kaggle
-
-Dùng Python 3.11 hoặc 3.12. Cài lại requirements API sau khi pull để có Qdrant.
-Trong `.env`, đặt `IMAGE_GPU_WORKERS=2` hoặc `3`, điền `KAGGLE_USERNAME` và `KAGGLE_API_TOKEN`. Các slot bổ sung dùng credential này mặc định; có thể đặt thêm các biến hậu tố `_2` và `_3` để dùng tài khoản khác.
-
-Chạy job nhúng lại ảnh trước khi chạy các worker phục vụ tìm kiếm.
-
-```powershell
-python source/image_retrieval/manage_workers.py push --index --slot 1
-```
-
-Notebook dùng bộ Castle5000 và xuất thư mục `embeddings` sau khi nhúng đủ năm model.
-Xem slug trong đầu ra lệnh push, rồi tải output notebook vào một thư mục local.
-Nếu đã có output checkpoint, thêm `--resume owner/notebook-slug` khi gửi job mới.
-
-```powershell
-kaggle kernels output owner/notebook-slug -p source/image_retrieval/output/multi-embeddings
-python source/image_retrieval/build_index.py --artifacts source/image_retrieval/output/image_retrieval_output --embeddings source/image_retrieval/output/multi-embeddings/embeddings --output source/image_retrieval/output/multi-index
-```
-
-Đặt `IMAGE_MULTI_INDEX=source/image_retrieval/output/multi-index` trong `.env`.
-SQLite và Qdrant chạy local qua API, với index được chọn lúc backend khởi động.
-Khởi động lại backend sau khi tạo bản index mới. Muốn quay lại luồng cũ, bỏ biến này và dùng profile cũ.
-
-```powershell
-$workerCount = 2
-foreach ($slot in 1..$workerCount) {
-    python source/image_retrieval/manage_workers.py push --workers $workerCount --slot $slot
-}
-foreach ($slot in 1..$workerCount) {
-    python source/image_retrieval/manage_workers.py connect --workers $workerCount --slot $slot
-}
-npm --prefix frontend run build
-python -m source.image_retrieval --profile multi
-```
-
-Nếu dùng ba API, đặt cả `$workerCount` và `IMAGE_GPU_WORKERS` thành `3` trước khi chạy. Khởi động lại backend khi đổi số API. Trong app, nhấn Ctrl+S để chọn Model tìm kiếm, Ensemble và Reranker.
-Khi tunnel hết hạn, chạy lại push và connect cho slot đó. Backend đọc kết nối mới ở query tiếp theo.
-
-Đo p50, p95 và Recall@20 bằng `python source/image_retrieval/benchmark_search.py queries.json`.
-Dùng cùng 20 query cho hai cấu hình. Mỗi mục có `query` chứa điều kiện tìm ảnh và
-`image_ids` chứa danh sách ảnh đúng nếu đã gán nhãn. Log khởi động của mỗi worker ghi thời gian warm-up và peak VRAM theo GPU.
-
-## Cú pháp tìm nhanh cho team
-
-Nhấn **Ctrl+A** để mở trợ lý. Ngăn các điều kiện bằng dấu phẩy, chấm phẩy hoặc xuống dòng.
+Dùng tài khoản có quyền dùng `gpt-6-luna`. Nếu API không tìm thấy CLI, đặt `CODEX_QUERY_EXECUTABLE` trong `.env` rồi khởi động lại. Nhấn **Ctrl+G** để mở agent.
 
 | Cú pháp | Bộ lọc |
 | --- | --- |

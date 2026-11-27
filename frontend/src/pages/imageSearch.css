@@ -137,3 +137,30 @@ html.image-monochrome {
 .image-monochrome .image-tile-actions button { background: #171717ed; color: #ececec; border-color: #525252; }
 .image-monochrome .image-tile-actions button:hover { background: #404040; }
 .image-monochrome .image-tile-actions button.liked, .image-monochrome .image-tile-actions button.disliked { background: #ececec; color: #171717; border-color: #ececec; }
+.image-hints {
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--border, #555);
+  border-radius: 8px;
+}
+
+.image-hints legend {
+  padding: 0 5px;
+  font-weight: 600;
+}
+
+.image-rank-toolbar { margin: 8px 0; }
+.image-inspector.is-preview .image-inspector-body { display: block; }
+.image-inspector.is-preview .image-inspector-picture > img { max-height: 72dvh; object-fit: contain; }
+.image-inspector [hidden] { display: none; }
+
+.image-question-label { max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.image-question-history { max-height: 90dvh; overflow: auto; }
+.image-question-history .field { display: grid; gap: 6px; margin: 12px 0; }
+.image-question-history input, .image-question-history select {
+  min-width: 0; padding: 8px; color: var(--text); background: #171717;
+  border: 1px solid #525252; border-radius: 6px;
+}
+.image-question-searches button { justify-content: space-between; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.image-question-searches button span { flex-shrink: 0; }

@@ -78,7 +78,7 @@ class MultiSearch:
 
     @staticmethod
     def routes(count):
-        routes = {EMBED_8B: (1, 'qwen8b'), RERANK_8B: (1, 'qwen8b')}
+        routes = {}
         for name in (EMBED_2B, RERANK_2B, *SMALL_MODELS):
             if count == 2:
                 routes[name] = (2, 'combined')
@@ -127,8 +127,8 @@ class MultiSearch:
         vectors = []
         if query.reference_id:
             vectors.append(np.asarray(stored[self.catalog.index[query.reference_id]][name]))
-        if query.text.strip() or image:
-            encoded = self._encode(name, query.text.strip(), image)
+        if query.combined_text or image:
+            encoded = self._encode(name, query.combined_text, image)
             vectors.append(encoded)
         value = np.zeros(MODELS[name]['dimension'], dtype=np.float32)
         if vectors:
@@ -146,21 +146,38 @@ class MultiSearch:
         if len(candidates) != len(self.catalog.ids):
             query_filter = models.Filter(must=[models.HasIdCondition(has_id=candidates)])
         started = time.perf_counter()
-        points = self.client.query_points(COLLECTION, query=(value/norm).tolist(), using=name,
-            query_filter=query_filter, limit=min(len(candidates), result_limit)).points
-        ranking = sorted(((int(p.id), p.score) for p in points), key=lambda pair: (-pair[1], pair[0]))
+        limit = len(candidates) if query.caption_parts else min(len(candidates), result_limit)
+        def scores_for(vector):
+            points = self.client.query_points(COLLECTION, query=vector.tolist(), using=name,
+                query_filter=query_filter, limit=limit).points
+            return {int(point.id): point.score for point in points}
+
+        scores = scores_for(value / norm)
+        parts = query.caption_parts
+        if len(parts) > 1:
+            part_scores = [scores_for(self._encode(name, part, None)) for part in parts]
+            for point, combined in scores.items():
+                matches = [part.get(point, -1.0) for part in part_scores]
+                scores[point] = 0.6 * combined + 0.25 * float(np.mean(matches)) + 0.15 * min(matches)
+        ranking = sorted(scores.items(), key=lambda pair: (-pair[1], pair[0]))
         if os.environ.get('IMAGE_DEBUG_TIMING') == '1':
             print(f"TIMING qdrant model={name} candidates={len(candidates)} limit={min(len(candidates), result_limit)} seconds={time.perf_counter()-started:.3f}", flush=True)
         return ranking
 
-    def search(self, query, image):
+    def search(self, query, image, caption_index=None):
         catalog = self.catalog
+        hybrid = query.search_mode == 'hybrid'
+        if hybrid and (caption_index is None or not query.combined_text):
+            raise HTTPException(503 if caption_index is None else 422,
+                                'Index caption chưa sẵn sàng.' if caption_index is None else 'Hybrid cần mô tả hoặc hint.')
+        if query.search_mode == '8b' or query.rerank_model == '8b' or EMBED_8B in (query.embedding_models or []):
+            raise HTTPException(422, 'Chọn model tìm kiếm hoặc reranker đang được hỗ trợ.')
         ids = [*query.positive_ids, *query.negative_ids]
         if query.reference_id:
             ids.append(query.reference_id)
         if any(image_id not in catalog.index for image_id in ids):
             raise HTTPException(404, 'Không tìm thấy ảnh tham chiếu hoặc feedback')
-        ranked = bool(ids or image or query.text.strip())
+        ranked = bool(ids or image or query.combined_text)
         if not ranked:
             if query.rerank or query.rerank_model in ('2b', '8b'):
                 raise HTTPException(422, 'Reranker cần mô tả hoặc ảnh query.')
@@ -168,7 +185,7 @@ class MultiSearch:
         candidates = catalog.candidates(query)
         if not candidates:
             return catalog.results(query, [], {}, ranked=True)
-        names = {'fast': ('siglip2',), '2b': (EMBED_2B,), '8b': (EMBED_8B,),
+        names = {'fast': ('siglip2',), '2b': (EMBED_2B,), 'hybrid': (EMBED_2B,),
                  'ensemble': tuple(query.embedding_models or SMALL_MODELS)}[query.search_mode or 'fast']
         if self.local_runtime is not None:
             unsupported = [name for name in names if not self.local_runtime.supports(name)]
@@ -184,13 +201,37 @@ class MultiSearch:
         failed = []
         model_errors = {}
         rankings = []
-        futures = {name: self.executor.submit(self.rank, name, query, image, candidates, stored) for name in names}
+        coverage = None
+        text_only = hybrid and image is None and not ids
+        image_query = query
+        caption_future = None
+        if hybrid:
+            depth = max(120, query.offset + query.limit, query.rerank_k)
+            image_query = query.model_copy(update={
+                'limit': depth, 'offset': 0,
+            })
+            caption_candidates = [catalog.ids[i] for i in candidates]
+            if text_only:
+                coverage = caption_index.evidence.coverage(query.caption_parts or [query.combined_text], caption_candidates)
+            caption_future = self.executor.submit(
+                caption_index.rank, query.combined_text, query.caption_parts, caption_candidates, coverage=coverage)
+        futures = {name: self.executor.submit(self.rank, name, image_query, image, candidates, stored) for name in names}
         for name, future in futures.items():
             try:
-                rankings.append(future.result())
+                ranking = future.result()
+                rankings.append(ranking[:depth] if hybrid else ranking)
             except (OSError, ValueError, requests.RequestException) as exc:
                 failed.append(name)
                 model_errors[name] = exc
+        if hybrid and not rankings:
+            raise HTTPException(503, 'Worker ảnh Qwen 2B chưa sẵn sàng cho Hybrid.')
+        if caption_future is not None:
+            try:
+                captions = caption_future.result()
+            except (OSError, ValueError, requests.RequestException) as exc:
+                raise HTTPException(503, 'Worker caption Qwen 4B chưa sẵn sàng cho Hybrid.') from exc
+            caption_ids = sorted(captions, key=lambda image_id: (-captions[image_id], catalog.index[image_id]))
+            rankings.insert(0, [(catalog.index[image_id], captions[image_id]) for image_id in caption_ids[:depth]])
         if not rankings:
             if self.local_runtime is not None and model_errors:
                 raise HTTPException(503, '; '.join(str(exc) for exc in model_errors.values()))
@@ -199,21 +240,27 @@ class MultiSearch:
             scores = dict(rankings[0])
         else:
             scores = defaultdict(float)
-            for ranking in rankings:
+            weights = (2.0, 0.65) if text_only else (1.25, 1.0) if hybrid else (1.0,) * len(rankings)
+            for weight, ranking in zip(weights, rankings):
                 for position, (i, _) in enumerate(ranking, 1):
-                    scores[i] += 1 / (60 + position)
+                    scores[i] += weight / (60 + position)
+            if coverage:
+                lexical = sorted((image_id for image_id, score in coverage.items() if score > 0),
+                                 key=lambda image_id: (-coverage[image_id], catalog.index[image_id]))
+                for position, image_id in enumerate(lexical[:depth], 1):
+                    scores[catalog.index[image_id]] += 3.0 / (60 + position)
         order = sorted(scores, key=lambda i: (-scores[i], i))
         rerank = query.rerank_model or ('2b' if query.rerank else 'off')
         rerank_scores = {}
         rerank_name = None
-        if rerank != 'off' and query.offset < query.rerank_k:
+        if rerank != 'off' and (query.hints or query.offset < query.rerank_k):
             rerank_name = RERANK_8B if rerank == '8b' else RERANK_2B
             query_image = image or (catalog.image_path(query.reference_id) if query.reference_id else None)
-            if not query.text.strip() and not query_image:
+            if not query.combined_text and not query_image:
                 raise HTTPException(422, 'Reranker cần mô tả hoặc ảnh query.')
             head = order[:query.rerank_k]
             try:
-                result = self.worker(rerank_name, 'rerank', query.text.strip(), query_image,
+                result = self.worker(rerank_name, 'rerank', query.combined_text, query_image,
                                      [catalog.image_path(catalog.ids[i]) for i in head])
                 rerank_scores = dict(zip(head, validate_scores(result['scores'], len(head))))
             except (OSError, ValueError, requests.RequestException) as exc:

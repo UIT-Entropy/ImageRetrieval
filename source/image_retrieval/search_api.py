@@ -8,12 +8,14 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 from typing import Literal
 import secrets
 import threading
 import time
 
 import numpy as np
+from requests import RequestException
 import pyarrow.parquet as pq
 from PIL import Image, ImageOps
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
@@ -46,6 +48,7 @@ class ObjectFilter(BaseModel):
 
 class SearchRequest(BaseModel):
     text: str = Field(default='', max_length=2000)
+    hints: list[str] = Field(default_factory=list, max_length=8)
     reference_id: str | None = None
     query_asset: str | None = None
     day: str | None = None
@@ -56,7 +59,7 @@ class SearchRequest(BaseModel):
     shortlist_ids: list[str] | None = Field(default=None, max_length=5000)
     positive_ids: list[str] = Field(default_factory=list, max_length=100)
     negative_ids: list[str] = Field(default_factory=list, max_length=100)
-    search_mode: Literal['fast', '2b', '8b', 'ensemble'] | None = None
+    search_mode: Literal['fast', '2b', '8b', 'ensemble', 'caption', 'hybrid'] | None = None
     embedding_models: list[Literal['qwen8b', 'qwen2b', 'siglip2', 'eva', 'dfn']] | None = Field(default=None, min_length=1, max_length=5)
     rerank_model: Literal['off', '2b', '8b'] | None = None
     rerank: bool = False
@@ -66,6 +69,9 @@ class SearchRequest(BaseModel):
 
     @model_validator(mode='after')
     def validate_range(self):
+        self.hints = list(dict.fromkeys(hint.strip() for hint in self.hints if hint.strip()))
+        if len(self.combined_text) > 2000:
+            raise ValueError('Mô tả và hint tối đa 2.000 ký tự.')
         if self.embedding_models and len(set(self.embedding_models)) != len(self.embedding_models):
             raise ValueError('Model embedding bị trùng')
         if self.hour_from is not None and self.hour_to is not None and self.hour_from > self.hour_to:
@@ -75,6 +81,24 @@ class SearchRequest(BaseModel):
         if set(self.positive_ids) & set(self.negative_ids):
             raise ValueError('Ảnh không thể vừa like vừa dislike')
         return self
+
+    @property
+    def combined_text(self):
+        return '\n'.join(filter(None, (self.text.strip(), *self.hints)))
+
+    @property
+    def caption_parts(self):
+        # Split explicit new subjects only. Follow-up sentences about the same
+        # person should keep their clothing and action together.
+        text = self.text.strip()
+        sentences = re.split(
+            r'(?:[.!?;:]\s+|\n+|,\s+(?:còn|trong khi)\s+)'
+            r'(?=(?:(?:cùng lúc|đồng thời|trong khi)\s*,?\s+)?'
+            r'(?:(?:ở|trong|ngay|sát|phía|bên|cạnh|trước|sau|gần)\s+[^,.!?;]{1,100},?\s+)?'
+            r'(?:một\s+|hai\s+)?người\s+(?!đó\b|này\b|ấy\b|kia\b))',
+            text, maxsplit=8, flags=re.IGNORECASE)
+        parts = list(dict.fromkeys(p.strip() for p in [*sentences, *self.hints] if p.strip()))
+        return parts[:9] if len(parts) > 1 else []
 
 
 def feedback_vector(cat, query, vector):
@@ -306,6 +330,8 @@ def create_app(artifacts=None, data=None):
             active = root / UUID(manifest['generation']).hex
         app.state.catalog = Catalog(Path(artifacts), Path(data), active) if active else Catalog(Path(artifacts), Path(data))
         app.state.multi = None
+        from caption_index import INDEX, CaptionSearch
+        app.state.caption_search = CaptionSearch(INDEX) if (INDEX / 'ready').is_file() else None
         app.state.local_runtime = None
         if active:
             from multi_search import MultiSearch
@@ -325,6 +351,8 @@ def create_app(artifacts=None, data=None):
         try:
             yield
         finally:
+            if app.state.caption_search is not None:
+                app.state.caption_search.close()
             if client is not None:
                 app.state.multi.close()
                 client.close()
@@ -351,9 +379,10 @@ def create_app(artifacts=None, data=None):
         return {'status': 'ok', 'images': len(cat.ids), 'objects': sum(map(len, cat.objects.values())),
                 'queryEncoder': app.state.encoder.mode, 'queryReranker':app.state.reranker.mode,
                 'model': cat.config['embedding']['model_id'], 'multiModel': bool(app.state.multi),
+                'captionSearch': app.state.caption_search is not None,
                 'localRuntime': app.state.local_runtime is not None,
                 'availableModels': (['qwen2b', 'siglip2', 'eva', 'dfn'] if app.state.local_runtime is not None else
-                                    ['qwen8b', 'qwen2b', 'siglip2', 'eva', 'dfn'])}
+                                    ['qwen2b', 'siglip2', 'eva', 'dfn'])}
 
     @app.get('/api/images/facets')
     def facets():
@@ -400,14 +429,35 @@ def create_app(artifacts=None, data=None):
     def search(query: SearchRequest):
         started = time.perf_counter()
         cat = catalog()
+        if query.search_mode == 'caption':
+            index = app.state.caption_search
+            if index is None:
+                raise HTTPException(503, 'Index caption chưa sẵn sàng.')
+            if query.query_asset or query.reference_id or query.positive_ids or query.negative_ids:
+                raise HTTPException(422, 'Caption search chỉ nhận mô tả và hint.')
+            if not query.combined_text:
+                return cat.search(query)
+            candidates = cat.candidates(query)
+            if not candidates:
+                return cat.results(query, [], {}, ranked=True)
+            try:
+                hits = index.rank(query.combined_text, query.caption_parts,
+                                  [cat.ids[i] for i in candidates])
+            except (OSError, ValueError, RequestException) as exc:
+                raise HTTPException(503, 'Chưa kết nối được worker Qwen 4B trên Kaggle.') from exc
+            scores = {cat.index[image_id]: score for image_id, score in hits.items()}
+            order = sorted(scores, key=scores.__getitem__, reverse=True)
+            return cat.results(query, order, scores, ranked=True)
         if app.state.multi:
             image = app.state.uploads.get(query.query_asset) if query.query_asset else None
             if query.query_asset and image is None:
                 raise HTTPException(404, 'Ảnh query hết phiên; hãy upload lại')
-            result = app.state.multi.search(query, image)
+            result = app.state.multi.search(query, image, app.state.caption_search)
             if os.environ.get('IMAGE_DEBUG_TIMING') == '1':
                 print(f"TIMING search_total model={query.search_mode or 'fast'} results={query.limit} rerank_k={query.rerank_k} seconds={time.perf_counter()-started:.3f}", flush=True)
             return result
+        if query.search_mode == 'hybrid' or query.hints:
+            raise HTTPException(422, 'Hint cần profile multi hoặc local.')
         vector = None
         if query.reference_id:
             if query.reference_id not in cat.index:

@@ -5,11 +5,11 @@ import path from 'node:path'
 test.beforeEach(async ({ page }) => {
   await page.goto('/images')
   await page.getByRole('button', { name: 'Luyện tập', exact: true }).click()
-  await page.getByRole('button', { name: /^Tìm kiếm/ }).click()
 })
 
 test('filters real images and inspects detected object masks', async ({ page }) => {
   await expect(page.getByText('DATA READY', { exact: true })).toBeVisible()
+  await page.getByText('Ảnh tham chiếu và bộ lọc', { exact: true }).click()
   await page.getByRole('button', { name: '+ Điều kiện', exact: true }).click()
   await page.getByLabel('Object 1', { exact: true }).selectOption('person')
   const response = page.waitForResponse(r => r.url().endsWith('/api/images/search') && r.request().method() === 'POST')
@@ -47,6 +47,7 @@ test('encodes Vietnamese text and a new uploaded image through the live GPU', as
   expect((await textResponse).status()).toBe(200)
   await expect(page.getByText(/cosine similarity/)).toBeVisible()
   await page.getByRole('textbox', { name: 'Mô tả nội dung', exact: true }).fill('')
+  await page.getByText('Ảnh tham chiếu và bộ lọc', { exact: true }).click()
   await page.locator('input[type=file]').setInputFiles(path.resolve('../data/Batch1/Batch1/08_1002.jpg'))
   await expect(page.getByAltText('Ảnh query', { exact: true })).toBeVisible()
   const imageResponse = page.waitForResponse(r => r.url().endsWith('/api/images/search') && r.request().method() === 'POST')

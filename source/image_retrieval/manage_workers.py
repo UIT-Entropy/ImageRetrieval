@@ -10,7 +10,7 @@ import uuid
 
 from dotenv import load_dotenv
 from common import atomic_json
-from manage import HERE, ROOT, WORK, authenticate
+from manage import HERE, ROOT, WORK
 from model_registry import WORKERS, fingerprint
 
 
@@ -38,7 +38,7 @@ def prepare(slot, group, username, resume=None):
     code = "import os, pathlib, subprocess, sys\nCODE=pathlib.Path('/tmp/image-query-encoder')\nCODE.mkdir(exist_ok=True)\n"
     for name in ('common.py','pipeline.py','reranker.py','worker_service.py','model_registry.py','embed_corpus.py','config.json','requirements-encoder.lock.txt'):
         code += f"(CODE/{name!r}).write_text({(HERE/name).read_text(encoding='utf-8')!r},encoding='utf-8')\n"
-    code += f"os.environ['QWEN_RERANK_BATCH_SIZE']={'2' if group == 'qwen8b' else '8'!r}\n"
+    code += "os.environ['QWEN_RERANK_BATCH_SIZE']='8'\n"
     release = (HERE/'cloudflared_release.json').read_text()
     code += f"(CODE/'cloudflared_release.json').write_text({release!r})\n"
     code += """subprocess.run([sys.executable,'-m','pip','install','--quiet','uv==0.9.7'],check=True)
@@ -46,6 +46,8 @@ subprocess.run([sys.executable,'-m','uv','venv','--python','3.12','/tmp/image-qu
 PYTHON='/tmp/image-query-env/bin/python'
 subprocess.run([sys.executable,'-m','uv','pip','install','--python',PYTHON,'-r',str(CODE/'requirements-encoder.lock.txt'),'bitsandbytes==0.49.2','open-clip-torch==3.3.0'],check=True)
 """
+    if group == 'caption4b':
+        code += "subprocess.run([sys.executable,'-m','uv','pip','install','--python',PYTHON,'sentence-transformers==5.2.0'],check=True)\n"
     if group == 'index':
         code += f'RESUME={resume!r}\n'
         code += """from concurrent.futures import ThreadPoolExecutor
@@ -87,12 +89,20 @@ with ThreadPoolExecutor(2) as pool:
     return output,kernel
 
 
-def connect(kernel, slot, group, token, minutes=25):
-    api, _ = authenticate()
+def connect(api, kernel, slot, group, minutes=25):
     deadline=time.monotonic()+minutes*60
     last_count=0
     while time.monotonic()<deadline:
         try:
+            # GPU queue time does not consume the model startup timeout.
+            status = api.kernels_status(kernel).status
+            if status.name == 'QUEUED':
+                if last_count == 0:
+                    print('Waiting for Kaggle GPU allocation.', flush=True)
+                    last_count = -1
+                time.sleep(20)
+                deadline = time.monotonic() + minutes * 60
+                continue
             events=0
             owner, slug = kernel.split('/', 1)
             with api.build_kaggle_client() as client:
@@ -154,7 +164,7 @@ if __name__=='__main__':
         parser.error('Supply --workers for inference notebooks')
     if args.resume and (not args.index or not re.fullmatch(r'[a-z0-9_-]+/[a-z0-9_-]+', args.resume)):
         parser.error('--resume requires --index and a notebook owner/slug')
-    groups = ('qwen8b', 'combined') if args.workers == 2 else ('qwen8b', 'qwen2b', 'small')
+    groups = ('caption4b', 'combined') if args.workers == 2 else ('caption4b', 'qwen2b', 'small')
     if args.slot > len(groups):
         parser.error('--slot must be within --workers')
     group = 'index' if args.index else groups[args.slot-1]
@@ -163,16 +173,17 @@ if __name__=='__main__':
         directory, kernel = prepare(args.slot, group, username, args.resume)
         if args.command != 'prepare' and not token:
             parser.error(f'Missing Kaggle token for slot {args.slot}')
-        if args.command=='push':
+        if args.command != 'prepare':
             os.environ['KAGGLE_API_TOKEN'] = token
             os.environ['KAGGLE_USERNAME'] = username
             from kaggle import api
+        if args.command=='push':
             duration = '43200' if args.index else '10800'
             response=api.kernels_push(str(directory),timeout=duration,acc='NvidiaTeslaT4')
             if response.error: raise RuntimeError(response.error)
             print('Private GPU encoder submitted: https://www.kaggle.com/code/'+kernel,flush=True)
         if args.command == 'prepare': print(directory)
-        if args.command=='connect': connect(kernel, args.slot, group, token)
+        if args.command=='connect': connect(api, kernel, args.slot, group)
     except Exception as exc:
         # No exception text: signed URLs and connection records may contain keys.
         print('Encoder command failed:',type(exc).__name__,file=sys.stderr)

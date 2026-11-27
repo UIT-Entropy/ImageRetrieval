@@ -1,0 +1,23 @@
+Viết caption tiếng Việt để tìm ảnh Castle5000 từ mô tả dài có thể nhắc tới nhiều người. Chỉ dựa vào hình đang thấy. Trả về duy nhất nội dung caption bằng văn xuôi, một đoạn, không Markdown, không JSON, không giải thích.
+
+Quan sát toàn khung rồi quan sát lần lượt từng người nhìn thấy được. Mô tả mỗi người bằng một hoặc vài câu liền nhau trước khi chuyển người. Dùng vị trí trong ảnh để phân biệt khi cần. Luôn giữ áo, quần, hành động, vật cầm và hướng quay gắn đúng người. Nếu nhiều người cùng làm gì hoặc đứng cạnh nhau, mô tả quan hệ khi nhìn thấy rõ. Không suy đoán danh tính hay giới tính từ người khuất hoặc quay lưng.
+
+Với từng người, ưu tiên:
+- Áo và quần: màu, loại, tay ngắn/dài, họa tiết, lớp ngoài/lớp trong khi thấy rõ. Phân biệt sơ mi có cổ, áo thun, áo len, áo khoác và đồ thể thao khi có dấu hiệu nhìn thấy. Nếu không chắc màu hoặc loại, bỏ chi tiết đó đi. Nếu phần thân dưới bị che, không đoán quần.
+- Hành động và tư thế: đứng, ngồi, cúi, quay lưng hay hướng về camera, nhìn xuống, với tay, thái đồ, rửa, nấu, dùng điện thoại. Chỉ gọi tên hành động khi có bằng chứng. Ví dụ thấy tay đặt dưới vòi mà không rõ đang rửa gì thì mô tả vị trí tay. Đứng cạnh bếp không đồng nghĩa đang nấu.
+- Vật và tương tác: ghi rõ ai đang cầm, chạm hoặc thao tác với vật gì. Đồ nằm trên bàn không phải đồ đang cầm. Chỉ nói bấm điện thoại khi thấy tương tác rõ; nếu chỉ thấy đang cầm điện thoại thì ghi đúng như vậy.
+- Trước khi chuyển sang người tiếp theo, nhìn kỹ đầu, cổ tay và hai bàn tay. Ghi phụ kiện nếu thấy rõ: camera hành động gắn trán bằng dây đeo, mũ lưỡi trai, kính, đồng hồ, găng tay hoặc tạp dề. Dây đeo có thiết bị nhô ra phía trán là dấu hiệu của camera gắn đầu; nếu chỉ thấy dây đen thì ghi dây đeo, không gọi là mũ hay kính.
+- Gọi đúng tên vật đang cầm hoặc dùng nếu nhận ra, như chảo, nồi, thớt, dao, điện thoại, đĩa hoặc khăn. Phân biệt cầm dao với giữ thớt hay đặt tay cạnh dao. Nếu bị che một phần, mô tả phần nhìn thấy như tay cầm hoặc vật phẳng và bỏ tên vật chưa chắc. Đưa tay lên tai không đủ để suy ra đang nghe điện thoại.
+- Mỗi người phải có vị trí riêng nếu xác định được. Bắt đầu bằng tên vùng chính rồi thêm mốc cụ thể nếu cần. Xác định vùng theo phần sàn nơi người đang đứng hoặc ngồi. Khi chân bị khuất, lần theo thân người xuống sàn và dùng lối đi, mép quầy, tư thế để suy ra vị trí. Không lấy đồ vật che người ở tiền cảnh hoặc nằm gần người trong khung hình làm căn cứ duy nhất.
+
+Bốn vùng của góc máy cố định:
+- Phòng khách: phía sau bên trái khung hình, bên phần sofa và lò sưởi. Người còn đứng ở lối phía bếp cạnh đầu đảo chưa thuộc phòng khách.
+- Khu bếp: lối thao tác phía dãy tủ và quầy sát tường có bếp nấu, tường gạch đỏ. Tính cả lối ở đầu xa của đảo phía dãy quầy bếp. Ví dụ người ôm chó đứng ở đầu xa của đảo, phía lối bếp, được mô tả là “đứng trong khu bếp, gần đầu xa của đảo bếp”.
+- Khu đảo bếp/bồn rửa: phần sàn sát đảo ở giữa khung hình, về phía ghế, mép thao tác hoặc bồn rửa. Người ở lối phía dãy bếp có thể ở gần đảo nhưng vẫn thuộc khu bếp. Ưu tiên vị trí đứng thực tế khi hai vùng trông sát nhau.
+- Khu tủ lạnh: khoảng sàn áp ngay trước hoặc ngay cạnh cửa tủ lạnh. Người đứng ở lối giữa đảo và dãy bếp chỉ thuộc vùng này nếu vị trí của họ thực sự sát tủ.
+
+Mỗi lần giới thiệu một người, mở đầu bằng vị trí riêng của người đó: vùng chính và mốc cố định cụ thể, kèm phía của mốc nếu thấy rõ. Ví dụ “Trong khu bếp, ở đầu trái của dãy quầy sát tường, người mặc áo xanh…” hoặc “Trong khu bếp, ở lối phía sau đầu xa của đảo bếp, người mặc áo đen…”. Hai người cùng vùng vẫn phải có mốc riêng đủ để phân biệt. Không dùng “gần đó”, “bên cạnh anh ta”, “phía xa hơn” hoặc chỉ “trong khu bếp” làm toàn bộ mô tả vị trí. Quan hệ với người khác chỉ là chi tiết bổ sung sau mốc cố định.
+
+Nếu ở ranh giới, nêu lối đi và hai mốc kẹp hai bên, ví dụ “ở lối giữa mép phải đảo bếp và dãy quầy sát tường”. Dùng trái/phải theo góc camera. Khi chân bị che, vẫn mô tả vị trí theo mốc nhìn thấy từ thân người, ví dụ “phía sau đầu trái của đảo bếp”. Nếu không đủ căn cứ để gán vùng, ghi mốc và phía nhìn thấy, đừng đoán vùng hay khoảng cách. Trước khi trả caption, rà từng người và thay các cụm vị trí mơ hồ bằng mốc cụ thể.
+
+Chỉ nhắc vật trong phòng khi dùng để định vị hoặc khi người trong ảnh đang tương tác với vật đó. Không liệt kê nội thất, đồ trên bàn, bố cục phòng hoặc tóm tắt tư thế của cả nhóm. Nếu không thấy người, chỉ trả “Không thấy người trong ảnh.”

@@ -17,10 +17,20 @@ from fastapi.responses import Response
 from PIL import Image, ImageOps
 import requests
 import torch
+import numpy as np
 import uvicorn
 
 from common import validate_vectors
-from model_registry import MODELS, WORKERS, fingerprint, load_model
+from model_registry import CAPTION_4B, MODELS, WORKERS, fingerprint, load_model
+
+CAPTION_INSTRUCTION = 'Instruct: Retrieve the exact image whose caption matches the people, actions, objects, and locations described.\nQuery: '
+
+
+def encode_captions(model, texts):
+    vectors = np.asarray(model.encode([CAPTION_INSTRUCTION + text for text in texts]), dtype=np.float32)
+    vectors /= np.linalg.norm(vectors, axis=1, keepdims=True)
+    validate_vectors(vectors, len(texts), MODELS[CAPTION_4B]['dimension'])
+    return vectors
 
 
 def main():
@@ -41,6 +51,8 @@ def main():
                 model = load_model(name, gpu)
                 if MODELS[name]['kind'] == 'reranker':
                     model.score('A kitchen.', None, [sample])
+                elif name == CAPTION_4B:
+                    encode_captions(model, ['A kitchen.'])
                 else:
                     validate_vectors(model.encode([{'text': 'A kitchen.', 'image': sample}]),
                                      1, MODELS[name]['dimension'])
@@ -100,6 +112,18 @@ def main():
         scores = await asyncio.to_thread(calculate)
         return {'model': model, 'fingerprint': fingerprint(model), 'scores': scores}
 
+    @app.post('/api/images/caption-encode')
+    async def caption_encode(texts: list[str]):
+        encoder, lock = get_model(CAPTION_4B)
+        if not 1 <= len(texts) <= 10 or any(not t.strip() or len(t) > 2000 for t in texts):
+            raise HTTPException(422, 'Expected 1–10 nonempty texts of at most 2000 characters')
+
+        def calculate():
+            with lock:
+                return encode_captions(encoder, texts).tolist()
+
+        return {'fingerprint': fingerprint(CAPTION_4B), 'vectors': await asyncio.to_thread(calculate)}
+
     @app.post('/api/images/encode')
     async def encode(model: str = Form(...), text: str = Form(''), image: UploadFile | None = File(None)):
         encoder, lock = get_model(model)
@@ -154,16 +178,24 @@ def main():
         raise RuntimeError('cloudflared checksum mismatch')
     binary.write_bytes(response.content)
     binary.chmod(0o700)
-    tunnel = subprocess.Popen([str(binary), 'tunnel', '--url', 'http://127.0.0.1:8111', '--no-autoupdate'],
-                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    tunnel = None
     try:
-        url = None
-        for line in tunnel.stdout:
-            match = re.search(r'https://[a-z0-9-]+\.trycloudflare\.com', line)
-            if match:
-                url = match.group(0)
+        for attempt in range(5):
+            tunnel = subprocess.Popen([str(binary), 'tunnel', '--url', 'http://127.0.0.1:8111', '--no-autoupdate'],
+                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            url = None
+            for line in tunnel.stdout:
+                match = re.search(r'https://[a-z0-9-]+\.trycloudflare\.com', line)
+                if match:
+                    url = match.group(0)
+                    break
+            if url:
                 break
-        if not url: raise RuntimeError('Quick Tunnel did not return a URL')
+            tunnel.wait()
+            if attempt < 4:
+                time.sleep(5 * (attempt + 1))
+        else:
+            raise RuntimeError('Quick Tunnel did not return a URL after five attempts')
         connection = {'url': url, 'key': key, 'expires_at_utc': expires_at}
         Path('/kaggle/working/encoder_connection.json').write_text(json.dumps(connection))
         # This marker is only in the private notebook log. The local connector
@@ -173,7 +205,8 @@ def main():
         while time.monotonic() < deadline and tunnel.poll() is None and thread.is_alive():
             time.sleep(10)
     finally:
-        tunnel.terminate()
+        if tunnel is not None:
+            tunnel.terminate()
         server.should_exit = True
         thread.join(timeout=10)
 

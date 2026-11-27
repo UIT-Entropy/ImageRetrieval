@@ -8,8 +8,12 @@ EMBED_8B = 'qwen8b'
 EMBED_2B = 'qwen2b'
 RERANK_8B = 'rerank8b'
 RERANK_2B = 'rerank2b'
+CAPTION_4B = 'caption4b'
 SMALL_MODELS = ('siglip2', 'eva', 'dfn')
 MODELS = {
+    CAPTION_4B: {'model_id': 'Qwen/Qwen3-Embedding-4B',
+                 'revision': '5cf2132abc99cad020ac570b19d031efec650f2b',
+                 'kind': 'caption', 'dimension': 2560, 'max_length': 1024},
     EMBED_8B: {**CONFIG['embedding'], 'kind': 'qwen', 'precision': 'nf4'},
     EMBED_2B: {**CONFIG['embedding'], 'kind': 'qwen', 'precision': 'float16',
                'model_id': 'Qwen/Qwen3-VL-Embedding-2B',
@@ -34,7 +38,7 @@ MODELS = {
 }
 EMBEDDERS = (EMBED_8B, EMBED_2B, *SMALL_MODELS)
 WORKERS = {
-    'qwen8b': {EMBED_8B: 0, RERANK_8B: 1},
+    'caption4b': {CAPTION_4B: 0},
     'qwen2b': {EMBED_2B: 0, RERANK_2B: 1},
     'small': {'siglip2': 0, 'eva': 0, 'dfn': 1},
     'combined': {EMBED_2B: 0, RERANK_2B: 0, **dict.fromkeys(SMALL_MODELS, 1)},
@@ -50,6 +54,13 @@ def load_model(name, gpu):
     import torch
 
     spec = MODELS[name]
+    if name == CAPTION_4B:
+        from sentence_transformers import SentenceTransformer
+        model = SentenceTransformer(spec['model_id'], revision=spec['revision'],
+                                    device=f'cuda:{gpu}', model_kwargs={'torch_dtype': torch.float16},
+                                    tokenizer_kwargs={'padding_side': 'left'})
+        model.max_seq_length = spec['max_length']
+        return model
     if spec['kind'] in ('qwen', 'reranker'):
         options = {'device_map': {'': gpu}, 'low_cpu_mem_usage': True}
         if spec['precision'] == 'nf4':

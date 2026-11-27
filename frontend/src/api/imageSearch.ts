@@ -14,9 +14,10 @@ export type DRESRun = { id: string; name: string; status: string }
 export type ImageObjectFilter = { label: string; color?: string | null; min_count: number; max_count?: number | null; count_source?: 'detected' | 'metadata'; min_color_fraction?: number }
 export type EmbeddingModel = 'qwen8b' | 'qwen2b' | 'siglip2' | 'eva' | 'dfn'
 export type ImageSearchRequest = {
+  hints?: string[]
   text: string; reference_id?: string; query_asset?: string; day?: string; source?: string
   hour_from?: number; hour_to?: number; objects: ImageObjectFilter[]; shortlist_ids?: string[]
-  search_mode?: 'fast' | '2b' | '8b' | 'ensemble'; embedding_models?: EmbeddingModel[]
+  search_mode?: 'fast' | '2b' | '8b' | 'ensemble' | 'caption' | 'hybrid'; embedding_models?: EmbeddingModel[]
   rerank_model?: 'off' | '2b' | '8b'
   rerank?: boolean; rerank_k?: number
   positive_ids?: string[]; negative_ids?: string[]
@@ -24,7 +25,7 @@ export type ImageSearchRequest = {
 }
 export type ImageResults = { items: ImageHit[]; total: number; ranked: boolean; reranked?: boolean; failedModels?: EmbeddingModel[]; offset: number; limit: number }
 export type ImageFacets = { days: string[]; sources: string[]; labels: string[]; colors: string[]; hours: number[] }
-export type ImageHealth = { status: string; images: number; objects: number; queryEncoder: string; queryReranker?: string; model: string; multiModel?: boolean; localRuntime?: boolean; availableModels?: EmbeddingModel[] }
+export type ImageHealth = { status: string; images: number; objects: number; queryEncoder: string; queryReranker?: string; model: string; multiModel?: boolean; captionSearch?: boolean; localRuntime?: boolean; availableModels?: EmbeddingModel[] }
 export type AgentAnswer = { model: string; engine?: 'local' | 'cache' | 'luna'; usage?: { input_tokens?: number; output_tokens?: number }; message: string; warnings: string[]; needs_clarification: boolean; query: ImageSearchRequest; elapsedMs: number }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {

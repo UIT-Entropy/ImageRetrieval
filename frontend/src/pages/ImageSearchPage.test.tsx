@@ -22,6 +22,55 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks())
 
 describe('image workbench entry and shortcuts', () => {
+  it('keeps named question searches separate and restores them after reload', async () => {
+    sessionStorage.setItem('image-practice', 'true')
+    vi.mocked(imageApi.health).mockResolvedValue({
+      status: 'ok', images: 5000, objects: 111085, queryEncoder: 'remote',
+      model: 'Qwen', multiModel: true, captionSearch: true,
+    })
+    vi.mocked(imageApi.search).mockImplementation(async request => ({
+      items: request.text === 'Áo xanh' ? [...hits].reverse() : [],
+      total: request.text === 'Áo xanh' ? 21 : 0,
+      offset: request.offset, limit: request.limit, ranked: true,
+    }))
+    const view = mount()
+    const create = (name: string) => {
+      fireEvent.change(screen.getByLabelText('Tên câu'), { target: { value: name } })
+      fireEvent.click(screen.getByRole('button', { name: 'Tạo phiên' }))
+    }
+    fireEvent.click(await screen.findByRole('button', { name: 'Lịch sử' }))
+    create('Câu 1')
+    const queryInput = await screen.findByLabelText('Mô tả nội dung')
+    fireEvent.change(queryInput, { target: { value: 'Áo xanh' } })
+    fireEvent.click(screen.getByRole('button', { name: '+ Thêm hint' }))
+    fireEvent.change(screen.getByLabelText('Hint 1'), { target: { value: 'Cầm cốc' } })
+    fireEvent.keyDown(screen.getByLabelText('Mô tả nội dung'), { key: 'Enter' })
+    await screen.findByRole('img', { name: 'b' })
+    const pageTwo = screen.getByRole('button', { name: 'Trang sau' })
+    fireEvent.click(pageTwo)
+    await waitFor(() => expect(imageApi.search).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 20 })))
+    await waitFor(() => expect(pageTwo).toBeDisabled())
+    fireEvent.click(screen.getByRole('button', { name: 'Câu 1' }))
+    create('Câu 2')
+    expect(screen.getByLabelText('Mô tả nội dung')).toHaveValue('')
+    fireEvent.change(screen.getByLabelText('Mô tả nội dung'), { target: { value: 'Áo đỏ' } })
+    fireEvent.keyDown(screen.getByLabelText('Mô tả nội dung'), { key: 'Enter' })
+    view.unmount()
+
+    mount()
+    expect(await screen.findByLabelText('Mô tả nội dung')).toHaveValue('Áo đỏ')
+    fireEvent.click(screen.getByRole('button', { name: 'Câu 2' }))
+    fireEvent.change(screen.getByLabelText('Phiên đang xem'), { target: { value: 'Câu 1' } })
+    expect(screen.queryByRole('button', { name: 'Áo đỏ' })).not.toBeInTheDocument()
+    const calls = vi.mocked(imageApi.search).mock.calls.length
+    fireEvent.click(screen.getByRole('button', { name: /Áo xanh.*BXH/ }))
+    expect(screen.getByLabelText('Hint 1')).toHaveValue('Cầm cốc')
+    expect(screen.getAllByRole('img').map(img => img.getAttribute('alt'))).toEqual(['b', 'a'])
+    fireEvent.click(screen.getByRole('button', { name: 'Trang sau' }))
+    expect(screen.getByText('2 / 2')).toBeVisible()
+    expect(vi.mocked(imageApi.search).mock.calls).toHaveLength(calls)
+  })
+
   it('changes vector feedback without opening the inspector and submits directly', async () => {
     vi.mocked(imageApi.dresSession).mockResolvedValue({ connected: true, username: 'tester', evaluation_id: 'run1' })
     vi.mocked(imageApi.search).mockResolvedValue({ items: hits, total: 2, ranked: false, offset: 0, limit: 60 })
@@ -72,13 +121,14 @@ describe('image workbench entry and shortcuts', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Luyện tập' }))
     expect(await screen.findByRole('heading', { name: 'Khám phá ảnh' })).toBeVisible()
     expect(screen.queryByLabelText('Yêu cầu agent')).not.toBeInTheDocument()
-    expect(screen.queryByLabelText('Mô tả nội dung')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Mô tả nội dung')).toBeVisible()
   })
 
   it('toggles independent search and chat panels even from a focused input', async () => {
     sessionStorage.setItem('image-practice', 'true')
     mount()
     await screen.findByRole('heading', { name: 'Khám phá ảnh' })
+    fireEvent.keyDown(window, { key: 's', ctrlKey: true })
     const event = new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true })
     fireEvent(window, event)
     expect(event.defaultPrevented).toBe(true)
@@ -87,12 +137,12 @@ describe('image workbench entry and shortcuts', () => {
     expect(screen.queryByLabelText('Yêu cầu agent')).not.toBeInTheDocument()
     fireEvent.keyDown(input, { key: 's', ctrlKey: true })
     expect(screen.queryByLabelText('Mô tả nội dung')).not.toBeInTheDocument()
-    fireEvent.keyDown(window, { key: 'a', ctrlKey: true })
+    fireEvent.keyDown(window, { key: 'g', ctrlKey: true })
     const chat=screen.getByRole('textbox', { name: 'Yêu cầu agent' })
     fireEvent.change(chat, { target: { value: 'đúng 2 người' } })
-    fireEvent.keyDown(chat, { key: 'a', ctrlKey: true })
+    fireEvent.keyDown(chat, { key: 'g', ctrlKey: true })
     expect(screen.queryByLabelText('Yêu cầu agent')).not.toBeInTheDocument()
-    fireEvent.keyDown(window, { key: 'a', ctrlKey: true })
+    fireEvent.keyDown(window, { key: 'g', ctrlKey: true })
     expect(screen.getByLabelText('Yêu cầu agent')).toHaveValue('đúng 2 người')
     fireEvent.keyDown(window, { key: 's', ctrlKey: true })
     expect(screen.getByLabelText('Mô tả nội dung')).toHaveValue('Keep my scene')
@@ -120,14 +170,14 @@ describe('image workbench entry and shortcuts', () => {
     vi.spyOn(imageApi, 'parse').mockResolvedValue({ model: 'gpt-6-luna', engine: 'local', message: 'Đã chỉnh số người.', warnings: [], needs_clarification: false, query: { text: '', objects: [{ label: 'person', min_count: 2, max_count: 2 }], offset: 0, limit: 60 }, elapsedMs: 0, usage: { input_tokens: 0, output_tokens: 0 } })
     mount()
     await screen.findByRole('heading', { name: 'Khám phá ảnh' })
-    fireEvent.keyDown(window, { key: 'a', ctrlKey: true })
+    fireEvent.keyDown(window, { key: 'g', ctrlKey: true })
     const input=screen.getByLabelText('Yêu cầu agent')
     fireEvent.change(input, { target: { value: 'đúng 2 người' } })
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(await screen.findByText(/Đã chỉnh số người/)).toBeVisible()
     expect(screen.getByRole('log')).toHaveTextContent('đúng 2 người')
-    fireEvent.keyDown(input, { key: 'a', ctrlKey: true })
-    fireEvent.keyDown(window, { key: 'a', ctrlKey: true })
+    fireEvent.keyDown(input, { key: 'g', ctrlKey: true })
+    fireEvent.keyDown(window, { key: 'g', ctrlKey: true })
     expect(screen.getByRole('log')).toHaveTextContent('Đã chỉnh số người')
     await waitFor(() => expect(imageApi.search).toHaveBeenLastCalledWith(expect.objectContaining({ objects: [{ label: 'person', min_count: 2, max_count: 2 }] })))
   })
