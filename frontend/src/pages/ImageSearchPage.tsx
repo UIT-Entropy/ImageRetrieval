@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import * as Dialog from '@radix-ui/react-dialog'
-import { ArrowLeft, ArrowRight, Download, ImagePlus, Search, Sparkles, Star, ThumbsUp, ThumbsDown, Send, Grid3X3, Trash2, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ChevronDown, ChevronUp, Download, ImagePlus, Search, Sparkles, Star, ThumbsUp, ThumbsDown, Send, Grid3X3, Trash2, X } from 'lucide-react'
 import { imageApi, type DetectedObject, type EmbeddingModel, type ImageHit, type ImageObjectFilter, type ImageResults, type ImageSearchRequest, type DRESSession } from '../api/imageSearch'
 import { Button, Spinner } from '../components/ui'
 import { RetryImage } from '../components/RetryImage'
@@ -303,52 +303,54 @@ function ImageSearchWorkbench({ session, onAccount }: { session: DRESSession; on
         {activeQuestion ? <span className="image-question-label">{activeQuestion.name}</span> : 'Lịch sử'}
       </Button>
       <Button className="sm" disabled={!shortlist.length} onClick={exportSaved}><Download size={14} />CSV</Button>
-      <span className="api-status"><span className={`status-dot ${health.isSuccess ? 'online' : 'offline'}`} />{health.isSuccess ? 'DATA READY' : 'API OFFLINE'}</span>
+      <span className="api-status"><span className={`status-dot ${health.isSuccess ? 'online' : 'offline'}`} />{health.isSuccess ? 'Đã tải dữ liệu' : 'Mất kết nối'}</span>
     </header>
     <main className={`main-content image-workbench ${panel ? `has-${panel}` : ''}`}>
       {panel === 'search' && <aside ref={composerRef} id="manual-search-panel" aria-label="Tìm kiếm thủ công" className="image-composer panel">
         <div className="row"><h2 className="grow">Tìm ảnh</h2><Button className="icon sm" aria-label="Thu gọn tìm kiếm" onClick={() => setPanel(null)}><X size={15} /></Button></div>
         {health.isError && <p role="alert" className="image-error">Không kết nối được backend ảnh. Chạy search_api.py ở cổng 8100.</p>}
         <form className="stack" onSubmit={event => { event.preventDefault(); runSearch() }}>
-          {(health.data?.captionSearch || temporalMode) && <div className="row" aria-label="Kiểu tìm kiếm">
-            <Button type="button" aria-pressed={!temporalMode} className={temporalMode ? 'sm' : 'primary sm'} onClick={() => setTemporal(false)} disabled={!temporalMode}>Một ảnh</Button>
+          {(health.data?.captionSearch || temporalMode) && <div className="image-search-switch" aria-label="Kiểu tìm kiếm">
+            <Button type="button" aria-pressed={!temporalMode} className={temporalMode ? 'sm' : 'primary sm'} onClick={() => setTemporal(false)}>Một ảnh</Button>
             <Button type="button" aria-pressed={temporalMode} className={temporalMode ? 'primary sm' : 'sm'} onClick={() => setTemporal(true)}>Temporal</Button>
           </div>}
-          {temporalMode && <fieldset className="stack image-hints">
-            <legend>Chuỗi sự kiện · trước → sau</legend>
-            <label className="field">Ảnh đích<select value={temporalTarget} onChange={e => setDraft(d => ({ ...d, temporal_target: Number(e.target.value) }))}>
-              {temporalEvents.map((_, i) => <option key={i} value={i}>Bước {i + 1}</option>)}
-            </select></label>
-            {temporalEvents.map((event, i) => <div className="row" key={i}>
-              <label className="field grow">Bước {i + 1}{i === temporalTarget ? ' · ảnh đích' : ''}
-                <textarea required rows={2} maxLength={400} value={event}
-                  placeholder={i === temporalTarget ? 'Mô tả ảnh cần tìm' : 'Mô tả sự kiện xảy ra ở bước này'}
-                  onChange={e => setDraft(d => ({ ...d, temporal_events: temporalEvents.map((value, j) => j === i ? e.target.value : value) }))} />
-              </label>
-              <div className="stack">
-              <Button type="button" className="icon sm" aria-label={'Đưa bước ' + (i + 1) + ' lên'} disabled={i === 0}
-                onClick={() => moveTemporalStep(i, i - 1)}>↑</Button>
-              <Button type="button" className="icon sm" aria-label={'Đưa bước ' + (i + 1) + ' xuống'} disabled={i === temporalEvents.length - 1}
-                onClick={() => moveTemporalStep(i, i + 1)}>↓</Button>
-              <Button type="button" className="icon sm" aria-label={'Bỏ bước ' + (i + 1)} disabled={temporalEvents.length <= 2}
-                onClick={() => setDraft(d => ({ ...d, temporal_events: temporalEvents.filter((_, j) => j !== i),
-                  temporal_target: Math.min(temporalEvents.length - 2, temporalTarget - Number(i < temporalTarget)) }))}><X size={14} /></Button>
+          {temporalMode && <section className="image-temporal-editor" aria-label="Chuỗi sự kiện">
+            <div className="row"><strong className="grow">Chuỗi sự kiện</strong><span className="small muted">Trước → sau</span></div>
+            {temporalEvents.map((event, i) => <div className="image-temporal-step" key={i}>
+              <div className="image-temporal-step-head">
+                <label htmlFor={'temporal-step-' + i}>Bước {i + 1}</label>
+                <button type="button" className="image-target-toggle" aria-pressed={i === temporalTarget} aria-label={'Chọn bước ' + (i + 1) + ' làm ảnh đích'}
+                  onClick={() => setDraft(d => ({ ...d, temporal_target: i }))}>{i === temporalTarget ? 'Ảnh đích' : 'Chọn đích'}</button>
+                <div className="image-step-actions">
+                  <Button type="button" className="icon sm" aria-label={'Đưa bước ' + (i + 1) + ' lên'} disabled={i === 0}
+                    onClick={() => moveTemporalStep(i, i - 1)}><ChevronUp size={15} /></Button>
+                  <Button type="button" className="icon sm" aria-label={'Đưa bước ' + (i + 1) + ' xuống'} disabled={i === temporalEvents.length - 1}
+                    onClick={() => moveTemporalStep(i, i + 1)}><ChevronDown size={15} /></Button>
+                  {temporalEvents.length > 2 && <Button type="button" className="icon sm" aria-label={'Bỏ bước ' + (i + 1)}
+                    onClick={() => setDraft(d => ({ ...d, temporal_events: temporalEvents.filter((_, j) => j !== i),
+                      temporal_target: Math.min(temporalEvents.length - 2, temporalTarget - Number(i < temporalTarget)) }))}><X size={14} /></Button>}
+                </div>
               </div>
+              <textarea id={'temporal-step-' + i} aria-label={'Bước ' + (i + 1) + (i === temporalTarget ? ' · ảnh đích' : '')} required rows={2} maxLength={400} value={event}
+                placeholder={i === temporalTarget ? 'Mô tả ảnh cần tìm' : 'Mô tả sự kiện'}
+                onChange={e => setDraft(d => ({ ...d, temporal_events: temporalEvents.map((value, j) => j === i ? e.target.value : value) }))} />
             </div>)}
-            <Button type="button" className="sm" disabled={temporalEvents.length >= 5}
-              onClick={() => setDraft(d => ({ ...d, temporal_events: [...temporalEvents, ''] }))}>+ Thêm bước</Button>
-            <label className="field">Khoảng cách tối đa giữa hai bước<select value={draft.temporal_max_gap ?? 60}
-              onChange={e => setDraft(d => ({ ...d, temporal_max_gap: Number(e.target.value) }))}>
-              <option value={15}>15 vị trí</option><option value={30}>30 vị trí</option><option value={60}>60 vị trí</option>
-              <option value={120}>120 vị trí</option><option value={0}>Không giới hạn trong cùng giờ</option>
-            </select></label>
-            <span className="small muted">Cùng giờ, theo thứ tự frame. Bộ lọc áp dụng cho ảnh đích.</span>
-          </fieldset>}
-          {!temporalMode && <label className="field">Mô tả nội dung<textarea rows={4} value={draft.text} onChange={e => setDraft(d => ({ ...d, text: e.target.value }))} placeholder="Ví dụ: người áo đỏ đứng cạnh bồn rửa…" disabled={!encoderAvailable} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); runSearch() } }} /></label>}
+            <div className="row wrap image-temporal-options">
+              <Button type="button" className="sm" disabled={temporalEvents.length >= 5}
+                onClick={() => setDraft(d => ({ ...d, temporal_events: [...temporalEvents, ''] }))}>+ Thêm bước</Button>
+              <label className="row small">Khoảng cách<select aria-label="Khoảng cách tối đa giữa hai bước" value={draft.temporal_max_gap ?? 60}
+                onChange={e => setDraft(d => ({ ...d, temporal_max_gap: Number(e.target.value) }))}>
+                {[15, 30, 60, 120].map(gap => <option key={gap} value={gap}>{gap} frame</option>)}
+                <option value={0}>Không giới hạn</option>
+              </select></label>
+            </div>
+            <span className="small muted">Trong cùng giờ · lọc theo ảnh đích</span>
+          </section>}
+          {!temporalMode && <label className="field">Mô tả nội dung<textarea rows={3} value={draft.text} onChange={e => setDraft(d => ({ ...d, text: e.target.value }))} placeholder="Ví dụ: người áo đỏ đứng cạnh bồn rửa…" disabled={!encoderAvailable} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); runSearch() } }} /></label>}
           {!temporalMode && (multiModel || captionMode) && <fieldset className="stack image-hints">
-            <legend>Hint bổ sung</legend>
+            <legend>Hint</legend>
             {(draft.hints ?? []).map((hint, index) => <div className="row" key={index}>
-              <label className="field grow">Hint {index + 1}<textarea autoFocus rows={2} value={hint} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); runSearch() } }} placeholder="Thêm một dấu hiệu để nhận ra đúng ảnh"
+              <label className="field grow">Hint {index + 1}<textarea autoFocus rows={1} value={hint} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); runSearch() } }} placeholder="Thêm một dấu hiệu để nhận ra đúng ảnh"
                 onChange={event => setDraft(d => ({ ...d, hints: d.hints?.map((value, i) => i === index ? event.target.value : value) }))} />
               </label>
               <Button type="button" className="icon sm" aria-label={`Bỏ hint ${index + 1}`}

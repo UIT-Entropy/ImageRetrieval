@@ -1,9 +1,9 @@
-.image-workbench { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; align-items: start; padding: 24px; }
-.image-workbench.has-search { grid-template-columns: 320px minmax(0, 1fr); }
+.image-workbench { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; padding: 16px; }
+.image-workbench.has-search { grid-template-columns: minmax(290px, 330px) minmax(0, 1fr); }
 .image-workbench.has-agent { grid-template-columns: minmax(0, 1fr) 370px; }
 .image-app .main-content { max-width: 1900px; margin: 0 auto; width: 100%; }
-.image-composer { padding: 18px; position: sticky; top: 16px; max-height: calc(100vh - 100px); overflow-y: auto; }
-.image-composer .stack { gap: 13px; }
+.image-composer { padding: 14px; position: sticky; top: 16px; max-height: calc(100vh - 100px); overflow-y: auto; }
+.image-composer .stack { gap: 10px; }
 .image-composer .field { display: flex; flex-direction: column; gap: 7px; font-size: 12px; color: var(--muted); }
 .image-composer textarea, .image-composer select, .image-composer input[type=number] { display: block; width: 100%; min-width: 0; padding: 9px; color: var(--text); background: #0d0d0d; border: 1px solid var(--line); border-radius: 7px; }
 .image-composer textarea:focus, .image-composer select:focus { outline: 1px solid var(--accent); }
@@ -98,7 +98,7 @@ html.image-monochrome {
   --warn: #d4d4d4;
   background: var(--bg);
   color: var(--text);
-  font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: "Segoe UI", system-ui, "Noto Sans", sans-serif;
 }
 .image-monochrome body { background: var(--bg); color: var(--text); }
 .image-monochrome ::selection { background: #ffffff40; }
@@ -173,3 +173,21 @@ html.image-monochrome {
 .image-temporal-strip button { flex: 1 0 8rem; max-width: 14rem; display: grid; gap: .25rem; color: inherit; background: transparent; border: 1px solid #555; border-radius: 6px; padding: .3rem; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 .image-temporal-strip button[aria-pressed="true"] { border-color: currentColor; }
 .image-temporal-strip img { width: 100%; height: 4rem; object-fit: contain; }
+
+.image-monochrome body, .image-monochrome input, .image-monochrome select,
+.image-monochrome textarea, .image-monochrome button { font-family: inherit; }
+.image-composer textarea { font-size: 14px; line-height: 1.45; resize: vertical; }
+.image-composer details > summary { cursor: pointer; padding-block: 6px; }
+.image-search-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; border: 1px solid var(--line); border-radius: 8px; }
+.image-monochrome .image-search-switch .btn:not(.primary) { border-color: transparent; background: transparent; }
+.image-temporal-editor { display: grid; gap: 8px; min-width: 0; }
+.image-temporal-step { display: grid; gap: 4px; min-width: 0; }
+.image-temporal-step-head, .image-step-actions { display: flex; align-items: center; gap: 4px; }
+.image-temporal-step-head label { font-size: 13px; font-weight: 600; }
+.image-temporal-step-head label, .image-target-toggle { white-space: nowrap; }
+.image-temporal-step-head label:not(:only-child) { flex: 1; }
+.image-target-toggle { font-size: 11px; padding: 3px 5px; border-radius: 4px; color: var(--muted); cursor: pointer; }
+.image-target-toggle[aria-pressed="true"] { background: #e5e5e5; color: #171717; }
+.image-monochrome .image-step-actions .btn { width: 26px; height: 26px; min-height: 0; padding: 0; background: transparent; border-color: transparent; }
+.image-temporal-options { justify-content: space-between; gap: 6px; }
+.image-temporal-options select { width: auto; padding: 4px 6px; }
