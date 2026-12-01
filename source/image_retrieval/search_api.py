@@ -24,6 +24,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
 
 from common import digest_file, validate_vectors
+from scene_query import HOURS, SINGLE_KITCHEN, TIME_OF_DAY, scene_parts, search_description
 
 HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parents[1]
@@ -70,7 +71,7 @@ class SearchRequest(BaseModel):
     @model_validator(mode='after')
     def validate_range(self):
         self.hints = list(dict.fromkeys(hint.strip() for hint in self.hints if hint.strip()))
-        if len(self.combined_text) > 2000:
+        if len('\n'.join((self.text, *self.hints))) > 2000:
             raise ValueError('Mô tả và hint tối đa 2.000 ký tự.')
         if self.embedding_models and len(set(self.embedding_models)) != len(self.embedding_models):
             raise ValueError('Model embedding bị trùng')
@@ -83,22 +84,28 @@ class SearchRequest(BaseModel):
         return self
 
     @property
-    def combined_text(self):
+    def raw_text(self):
         return '\n'.join(filter(None, (self.text.strip(), *self.hints)))
 
     @property
+    def combined_text(self):
+        return '\n'.join(filter(None, map(search_description, (self.text, *self.hints))))
+
+    @property
     def caption_parts(self):
-        # Split explicit new subjects only. Follow-up sentences about the same
-        # person should keep their clothing and action together.
-        text = self.text.strip()
-        sentences = re.split(
-            r'(?:[.!?;:]\s+|\n+|,\s+(?:còn|trong khi)\s+)'
-            r'(?=(?:(?:cùng lúc|đồng thời|trong khi)\s*,?\s+)?'
-            r'(?:(?:ở|trong|ngay|sát|phía|bên|cạnh|trước|sau|gần)\s+[^,.!?;]{1,100},?\s+)?'
-            r'(?:một\s+|hai\s+)?người\s+(?!đó\b|này\b|ấy\b|kia\b))',
-            text, maxsplit=8, flags=re.IGNORECASE)
-        parts = list(dict.fromkeys(p.strip() for p in [*sentences, *self.hints] if p.strip()))
-        return parts[:9] if len(parts) > 1 else []
+        parts = scene_parts(self.text, self.hints)
+        return parts if len(parts) > 1 or (parts and parts[0] != self.combined_text) else []
+
+    @property
+    def scene_hour_range(self):
+        if self.hour_from is not None or self.hour_to is not None:
+            return None
+        periods = {match[1].casefold() for match in TIME_OF_DAY.finditer(self.raw_text)}
+        return HOURS[periods.pop()] if len(periods) == 1 else None
+
+    @property
+    def single_kitchen_person(self):
+        return bool(SINGLE_KITCHEN.search(self.raw_text))
 
 
 def feedback_vector(cat, query, vector):
@@ -441,11 +448,17 @@ def create_app(artifacts=None, data=None):
             if not candidates:
                 return cat.results(query, [], {}, ranked=True)
             try:
-                hits = index.rank(query.combined_text, query.caption_parts,
-                                  [cat.ids[i] for i in candidates])
+                image_ids = [cat.ids[i] for i in candidates]
+                coverage = index.evidence.coverage(query.caption_parts or [query.combined_text], image_ids,
+                                                   single_kitchen=query.single_kitchen_person)
+                hits = index.rank(query.combined_text, query.caption_parts, image_ids, coverage=coverage)
             except (OSError, ValueError, RequestException) as exc:
                 raise HTTPException(503, 'Chưa kết nối được worker Qwen 4B trên Kaggle.') from exc
             scores = {cat.index[image_id]: score for image_id, score in hits.items()}
+            if query.scene_hour_range:
+                start, end = query.scene_hour_range
+                scores = {i: score + (0.035 if start <= cat.rows[i]['hour'] <= end else 0.0)
+                          for i, score in scores.items()}
             order = sorted(scores, key=scores.__getitem__, reverse=True)
             return cat.results(query, order, scores, ranked=True)
         if app.state.multi:

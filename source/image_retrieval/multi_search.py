@@ -212,7 +212,9 @@ class MultiSearch:
             })
             caption_candidates = [catalog.ids[i] for i in candidates]
             if text_only:
-                coverage = caption_index.evidence.coverage(query.caption_parts or [query.combined_text], caption_candidates)
+                coverage = caption_index.evidence.coverage(
+                    query.caption_parts or [query.combined_text], caption_candidates,
+                    single_kitchen=query.single_kitchen_person)
             caption_future = self.executor.submit(
                 caption_index.rank, query.combined_text, query.caption_parts, caption_candidates, coverage=coverage)
         futures = {name: self.executor.submit(self.rank, name, image_query, image, candidates, stored) for name in names}
@@ -249,6 +251,11 @@ class MultiSearch:
                                  key=lambda image_id: (-coverage[image_id], catalog.index[image_id]))
                 for position, image_id in enumerate(lexical[:depth], 1):
                     scores[catalog.index[image_id]] += 3.0 / (60 + position)
+        if text_only and query.scene_hour_range:
+            start, end = query.scene_hour_range
+            for i in scores:
+                if start <= catalog.rows[i]['hour'] <= end:
+                    scores[i] *= 1.15
         order = sorted(scores, key=lambda i: (-scores[i], i))
         rerank = query.rerank_model or ('2b' if query.rerank else 'off')
         rerank_scores = {}

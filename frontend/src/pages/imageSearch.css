@@ -164,3 +164,8 @@ html.image-monochrome {
 }
 .image-question-searches button { justify-content: space-between; text-align: left; white-space: normal; overflow-wrap: anywhere; }
 .image-question-searches button span { flex-shrink: 0; }
+
+.image-clip { margin: 12px auto 0; width: min(100%, 960px); }
+.image-clip-frame { display: block; margin-inline: auto; max-width: 100%; max-height: 65dvh; width: auto; height: auto; object-fit: contain; }
+.image-clip-controls { margin-top: 10px; }
+.image-clip-controls input { min-width: 100px; }

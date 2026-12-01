@@ -65,7 +65,6 @@ def main():
                       'peak_vram_gib': {gpu: round(torch.cuda.max_memory_reserved(gpu)/2**30, 2)
                                         for gpu in locks}}), flush=True)
     key = secrets.token_urlsafe(32)
-    expires_at = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time()+7200))
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     caches = {name: OrderedDict() for name in models}
 
@@ -82,7 +81,7 @@ def main():
 
     @app.get('/health')
     def health():
-        return {'ready': True, 'group': group, 'expires_at_utc': expires_at,
+        return {'ready': True, 'group': group,
                 'models': {name: fingerprint(name) for name in models}}
 
     @app.post('/api/images/rerank')
@@ -196,13 +195,12 @@ def main():
                 time.sleep(5 * (attempt + 1))
         else:
             raise RuntimeError('Quick Tunnel did not return a URL after five attempts')
-        connection = {'url': url, 'key': key, 'expires_at_utc': expires_at}
+        connection = {'url': url, 'key': key}
         Path('/kaggle/working/encoder_connection.json').write_text(json.dumps(connection))
         # This marker is only in the private notebook log. The local connector
         # stores its key in the ignored worker descriptor.
         print('IMAGE_ENCODER_CONNECTION:' + json.dumps(connection), flush=True)
-        deadline = time.monotonic()+7200
-        while time.monotonic() < deadline and tunnel.poll() is None and thread.is_alive():
+        while tunnel.poll() is None and thread.is_alive():
             time.sleep(10)
     finally:
         if tunnel is not None:

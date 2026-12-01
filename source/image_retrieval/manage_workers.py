@@ -178,8 +178,7 @@ if __name__=='__main__':
             os.environ['KAGGLE_USERNAME'] = username
             from kaggle import api
         if args.command=='push':
-            duration = '43200' if args.index else '10800'
-            response=api.kernels_push(str(directory),timeout=duration,acc='NvidiaTeslaT4')
+            response=api.kernels_push(str(directory),timeout='43200',acc='NvidiaTeslaT4')
             if response.error: raise RuntimeError(response.error)
             print('Private GPU encoder submitted: https://www.kaggle.com/code/'+kernel,flush=True)
         if args.command == 'prepare': print(directory)

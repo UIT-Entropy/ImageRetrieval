@@ -94,6 +94,8 @@ function ImageSearchWorkbench({ session, onAccount }: { session: DRESSession; on
   const [submitMessage, setSubmitMessage] = useState('')
   const submitting = useRef(false)
   const quickSubmit = useMutation({ mutationFn: imageApi.dresSubmit, retry: false, onSettled: () => { submitting.current = false }, onSuccess: result => setSubmitMessage(`${result.submission ?? 'Đã gửi'}${result.description ? ` · ${result.description}` : ''}`), onError: error => setSubmitMessage(error.message) })
+  const [frameOpen, setFrameOpen] = useState(false)
+  const [quickFrame, setQuickFrame] = useState('')
   const [qaOpen, setQaOpen] = useState(false)
   const [qaText, setQaText] = useState('')
   const qaSubmit = useMutation({ mutationFn: (text: string) => imageApi.dresSubmit({ text }), retry: false,
@@ -274,6 +276,8 @@ function ImageSearchWorkbench({ session, onAccount }: { session: DRESSession; on
       <Button className={panel === 'search' ? 'primary sm' : 'sm'} aria-expanded={panel === 'search'} aria-controls="manual-search-panel" onClick={() => setPanel(p => p === 'search' ? null : 'search')}><Search size={14} />Tìm kiếm <kbd>Ctrl S</kbd></Button>
       <Button className={panel === 'agent' ? 'primary sm' : 'sm'} aria-expanded={panel === 'agent'} aria-controls="agent-chat-panel" onClick={() => setPanel(p => p === 'agent' ? null : 'agent')}><Sparkles size={14} />Agent <kbd>Ctrl G</kbd></Button>
       <Button className="sm" onClick={onAccount}>{session.connected ? `DRES · ${session.username}` : 'DRES'}</Button>
+      <Button className="sm" disabled={!session.connected || !session.evaluation_id}
+        onClick={() => { setSubmitMessage(''); setFrameOpen(true) }}><Send size={14} />Nộp frame</Button>
       <Button className="sm" disabled={!session.connected || !session.evaluation_id} title="Nộp câu trả lời QA dạng text" onClick={() => setQaOpen(true)}><Send size={14} />Nộp QA</Button>
       <Button className={onlySaved ? 'primary sm' : 'sm'} onClick={() => { setOnlySaved(v => !v); runSearch(draft, !onlySaved, false) }}><Star size={14} />Shortlist ({shortlist.length})</Button>
       <Button className="sm" onClick={() => setHistoryOpen(true)} title="Phiên câu và lịch sử tìm ảnh">
@@ -467,6 +471,34 @@ function ImageSearchWorkbench({ session, onAccount }: { session: DRESSession; on
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
+    <Dialog.Root open={frameOpen} onOpenChange={setFrameOpen}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="dialog-overlay" />
+        <Dialog.Content className="dialog-content">
+          <Dialog.Title>Nộp frame</Dialog.Title>
+          <Dialog.Description className="sr-only">Gửi mã frame vào Evaluation đang chọn.</Dialog.Description>
+          <form className="stack" onSubmit={event => {
+            event.preventDefault()
+            const frame = quickFrame.trim()
+            if (frame) submitImage(/^\d{2}_\d+$/.test(frame) ? `day1_Kitchen_${frame}` : frame)
+          }}>
+            <label className="field">Mã frame
+              <input autoFocus maxLength={200} placeholder="day1_Kitchen_11_3327" value={quickFrame}
+                onChange={event => setQuickFrame(event.target.value)} />
+            </label>
+            {submitMessage && <p role="status">{submitMessage}</p>}
+            <div className="row">
+              <Dialog.Close asChild><Button type="button">Đóng</Button></Dialog.Close>
+              <span className="grow" />
+              <Button type="submit" className="primary"
+                disabled={!quickFrame.trim() || !session.connected || !session.evaluation_id || quickSubmit.isPending}>
+                {quickSubmit.isPending ? <Spinner /> : <Send size={14} />}Gửi frame
+              </Button>
+            </div>
+          </form>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
     <Dialog.Root open={qaOpen} onOpenChange={setQaOpen}><Dialog.Portal><Dialog.Overlay className="dialog-overlay" /><Dialog.Content className="dialog-content"><Dialog.Title>Nộp câu trả lời QA</Dialog.Title><Dialog.Description className="muted small">Gửi nguyên văn câu trả lời text vào Evaluation đang chọn.</Dialog.Description><form className="stack" onSubmit={event => { event.preventDefault(); if (qaText.trim()) qaSubmit.mutate(qaText.trim()) }}><label className="field">Câu trả lời<textarea autoFocus rows={4} maxLength={4000} value={qaText} onChange={event => setQaText(event.target.value)} placeholder="Tự nhập câu trả lời…" /></label>{qaSubmit.error && <p role="alert" className="image-error">{qaSubmit.error.message}</p>}<div className="row"><Button type="button" onClick={() => setQaOpen(false)}>Đóng</Button><span className="grow" /><Button type="submit" className="primary" disabled={!qaText.trim() || qaSubmit.isPending}>{qaSubmit.isPending ? <Spinner /> : <Send size={14} />}Gửi QA</Button></div></form></Dialog.Content></Dialog.Portal></Dialog.Root>
   </div>
 }
@@ -476,22 +508,48 @@ function ImageInspector({ rankItems, rankIndex, rankOffset, onRank, canSubmit, s
   const [object, setObject] = useState<DetectedObject | null>(null)
   const [maskOn, setMaskOn] = useState(false)
   const [timeline, setTimeline] = useState(false)
+  const [browseRank, setBrowseRank] = useState(false)
+  const [playing, setPlaying] = useState(false)
+  const [playIndex, setPlayIndex] = useState(0)
   const [previewOnly, setPreviewOnly] = useState(false)
   const rankPicture = rankItems?.find(hit => hit.imageID === id)
   const hasPreviousRank = rankIndex > 0
   const hasNextRank = rankIndex >= 0 && rankIndex + 1 < (rankItems?.length ?? 0)
   const moveRank = (direction: -1 | 1) => {
     if (direction < 0 ? hasPreviousRank : hasNextRank) {
+      setPlaying(false)
       setTimeline(false)
       onRank(rankIndex + direction)
     }
   }
   const inspector = useRef<HTMLDivElement>(null)
   const data = detail.data
-  const video = useQuery({ queryKey: ['image-video', data?.videoID], queryFn: () => imageApi.video(id!), enabled: !!data && !!id && timeline })
+  const video = useQuery({ queryKey: ['image-video', data?.videoID], queryFn: () => imageApi.video(id!), enabled: !!data && !!id && (timeline || playing) })
+  const clip = video.data?.items
+  const clipFrame = playing ? clip?.[playIndex] : undefined
+  useEffect(() => {
+    if (!playing || !clip?.length) return
+    const next = clip[playIndex + 1]
+    if (!next) return
+    let cancelled = false
+    const timer = window.setTimeout(() => {
+      const image = new Image()
+      image.src = next.imageUrl
+      void image.decode().catch(() => {}).then(() => {
+        if (!cancelled) setPlayIndex(playIndex + 1)
+      })
+    }, 250)
+    return () => { cancelled = true; window.clearTimeout(timer) }
+  }, [playing, clip, playIndex])
+  const toggleClip = () => {
+    if (playing && clipFrame) onSelect(clipFrame.imageID)
+    setTimeline(false)
+    setPlayIndex(data?.videoFramePosition ?? 0)
+    setPlaying(!playing)
+  }
   useEffect(() => { if (timeline) inspector.current?.querySelector('.image-video-grid button.active')?.scrollIntoView({ block: 'center' }) }, [timeline, video.data, id])
   useEffect(() => { setObject(null); setMaskOn(false) }, [id])
-  useEffect(() => { if (!id) { setTimeline(false); setPreviewOnly(false) } }, [id])
+  useEffect(() => { if (!id) { setTimeline(false); setPreviewOnly(false); setPlaying(false) } }, [id])
   useEffect(() => {
     if (!id) return
     const onKey = (event: KeyboardEvent) => {
@@ -508,32 +566,56 @@ function ImageInspector({ rankItems, rankIndex, rankOffset, onRank, canSubmit, s
       }
       if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
       event.preventDefault(); event.stopPropagation()
+      if (browseRank) {
+        moveRank(event.key === 'ArrowLeft' ? -1 : 1)
+        return
+      }
       const next = event.key === 'ArrowLeft' ? data?.previousImageID : data?.nextImageID
-      if (next) onSelect(next)
+      if (next) { setPlaying(false); onSelect(next) }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [id, data, onSelect, moveRank])
-  const inspect = (imageID: string) => { setTimeline(false); onSelect(imageID) }
+  }, [id, data, onSelect, moveRank, browseRank])
+  const inspect = (imageID: string) => { setPlaying(false); setTimeline(false); onSelect(imageID) }
   return <Dialog.Root open={!!id} onOpenChange={open => { if (!open) onClose() }}><Dialog.Portal><Dialog.Overlay className="dialog-overlay" /><Dialog.Content ref={inspector} className={`dialog-content image-inspector ${timeline ? 'is-video-grid' : previewOnly ? 'is-preview' : ''}`}>
     <div className="row"><Dialog.Title className="grow">{timeline ? data?.videoID ?? id : id}</Dialog.Title><Dialog.Close asChild><Button className="icon" aria-label="Đóng inspector"><X size={17} /></Button></Dialog.Close></div>
-    <Dialog.Description className="sr-only">A và D đổi kết quả. Mũi tên trái và phải đổi frame trong video.</Dialog.Description>
+    <Dialog.Description className="sr-only">Mũi tên trái và phải duyệt theo chế độ đang chọn.</Dialog.Description>
     <div className="row wrap image-rank-toolbar">
-      <Button className="sm" aria-label="Kết quả trước" disabled={!hasPreviousRank} onClick={() => moveRank(-1)}><kbd>A</kbd></Button>
+      {browseRank && <Button className="sm" aria-label="Kết quả trước" disabled={!hasPreviousRank} onClick={() => moveRank(-1)}><ArrowLeft size={16} /></Button>}
       <span className="grow small muted">{rankIndex >= 0 ? `Hạng #${rankOffset + rankIndex + 1}${rankItems?.[rankIndex]?.imageID === id ? '' : ' · đang xem frame kề'}` : 'Kết quả tìm kiếm'}</span>
       <Button className="sm" aria-pressed={previewOnly && !timeline} onClick={() => { setPreviewOnly(!previewOnly || timeline); setTimeline(false) }}>{previewOnly && !timeline ? 'Chi tiết' : 'Preview'}</Button>
-      <Button className="sm" aria-label="Kết quả sau" disabled={!hasNextRank} onClick={() => moveRank(1)}><kbd>D</kbd></Button>
+      <Button className="sm" onClick={() => { setPlaying(false); setBrowseRank(value => !value) }}>
+        Duyệt theo {browseRank ? 'hạng' : 'frame'}
+      </Button>
+      {browseRank && <Button className="sm" aria-label="Kết quả sau" disabled={!hasNextRank} onClick={() => moveRank(1)}><ArrowRight size={16} /></Button>}
     </div>
     {detail.isPending && !rankPicture && <Spinner />}{detail.isError && <p role="alert">{detail.error.message}</p>}
     {!data && rankPicture && <div className="image-inspector-picture"><img src={rankPicture.imageUrl} alt={rankPicture.imageID} /></div>}
     {data && <>
       <div className="row wrap image-video-toolbar">
-        <Button aria-label="Frame trước" title="←" disabled={!data.previousImageID} onClick={() => data.previousImageID && onSelect(data.previousImageID)}><ArrowLeft size={16} /></Button>
+        {!browseRank && <Button aria-label="Frame trước" title="←" disabled={!data.previousImageID} onClick={() => data.previousImageID && inspect(data.previousImageID)}><ArrowLeft size={16} /></Button>}
         <span className="grow small muted">{data.videoID} · {data.videoFramePosition+1}/{data.videoFrameCount} · f{data.frame}</span>
-        <Button className={timeline ? 'primary sm' : 'sm'} onClick={() => setTimeline(v => !v)}><Grid3X3 size={15} />{timeline ? 'Xem ảnh' : 'Tất cả frame'}</Button>
-        <Button aria-label="Frame sau" title="→" disabled={!data.nextImageID} onClick={() => data.nextImageID && onSelect(data.nextImageID)}><ArrowRight size={16} /></Button>
+        <Button className={timeline ? 'primary sm' : 'sm'} onClick={() => { setPlaying(false); setTimeline(v => !v) }}><Grid3X3 size={15} />{timeline ? 'Xem ảnh' : 'Tất cả frame'}</Button>
+        <Button className="sm" onClick={toggleClip}>{playing ? 'Dừng clip' : 'Phát clip · 4 fps'}</Button>
+        {!browseRank && <Button aria-label="Frame sau" title="→" disabled={!data.nextImageID} onClick={() => data.nextImageID && inspect(data.nextImageID)}><ArrowRight size={16} /></Button>}
       </div>
-      {timeline ? <div className="image-video-grid" aria-label="Tất cả frame trong video">
+      {playing ? <div className="image-clip">
+        {video.isPending && <Spinner />}
+        {video.isError && <p role="alert">{video.error.message}</p>}
+        {clipFrame && clip && <>
+          <img className="image-clip-frame" src={clipFrame.imageUrl} alt={clipFrame.imageID} />
+          <div className="row wrap image-clip-controls">
+            <Button className="sm" disabled={playIndex === 0}
+              onClick={() => setPlayIndex(Math.max(0, playIndex - 10))}>Lùi 10 frame</Button>
+            <input className="grow" type="range" aria-label="Tua clip" min={0} max={clip.length - 1}
+              value={playIndex} onChange={event => setPlayIndex(Number(event.target.value))} />
+            <span className="small muted">Frame {playIndex + 1}/{clip.length}</span>
+            <Button className="sm" disabled={playIndex === clip.length - 1}
+              onClick={() => setPlayIndex(Math.min(clip.length - 1, playIndex + 10))}>Tiến 10 frame</Button>
+            {playIndex + 1 === clip.length && <Button onClick={() => setPlayIndex(0)}>Phát lại</Button>}
+          </div>
+        </>}
+      </div> : timeline ? <div className="image-video-grid" aria-label="Tất cả frame trong video">
         {video.isPending && <Spinner />}{video.isError && <p role="alert">{video.error.message}</p>}
         {video.data?.items.map(hit => <button key={hit.imageID} aria-label={`Xem frame ${hit.frame}`} className={hit.imageID === id ? 'active' : ''} onClick={() => inspect(hit.imageID)}><img src={hit.thumbnailUrl} alt={hit.imageID} loading="lazy" /><span>f{hit.frame}</span></button>)}
       </div> : <><div className="image-inspector-body"><div className="image-inspector-picture"><img src={data.imageUrl} alt={data.imageID} />{!previewOnly && object && maskOn && <img className="image-mask-layer" src={`/api/images/mask/${encodeURIComponent(object.instance_id)}`} alt={`Mask ${object.label}`} />}</div><aside className="stack image-inspector-meta" hidden={previewOnly}>

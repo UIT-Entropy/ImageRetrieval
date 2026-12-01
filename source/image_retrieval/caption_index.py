@@ -12,6 +12,7 @@ import requests
 from qdrant_client import QdrantClient, models
 
 from model_registry import CAPTION_4B, MODELS, fingerprint
+from scene_query import CAPTION_SUBJECT, SCENE
 
 DIMENSION = MODELS[CAPTION_4B]['dimension']
 COLLECTION = 'captions_qwen4b'
@@ -19,19 +20,56 @@ HERE = Path(__file__).resolve().parent
 INDEX = HERE / 'output' / 'caption-qdrant-qwen4b'
 
 
+POSITION_CUES = {
+    'bếp nấu': r'\b(?:trước|cạnh|sát|gần) (?:nửa (?:trái|phải) (?:của )?|phần giữa (?:của )?|mặt )?bếp nấu\b',
+    'bồn rửa': r'\b(?:ở|tại|trước|cạnh|sát|gần|ngay|mép|góc) (?:mép |cạnh |góc )?bồn rửa\b',
+    'đầu đảo': r'\b(?:ở|tại|trước|cạnh|sát|gần|ngay) (?:phía )?đầu(?: gần| xa| trái| phải)?(?: của)? đảo\b',
+    'mép đảo': r'\b(?:ở|tại|cạnh|sát|gần|ngay|dọc) (?:mép|cạnh) (?:trái |phải )?(?:của )?đảo\b',
+    'lối đảo tủ lạnh': r'\b(?:lối|đường đi) giữa (?=[^,.!?;]{0,60}\bđảo\b)(?=[^,.!?;]{0,60}\btủ lạnh\b)',
+    'tủ lạnh': r'\b(?:ở khu|trước|cạnh|sát|gần) (?:cửa |cánh cửa )?tủ lạnh\b',
+    'cạnh sofa': r'\b(?:cạnh|sát|gần|bên) (?:đầu |lưng )?sofa\b',
+    'sau sofa': r'\b(?:phía )?sau (?:lưng |đầu (?:trái |phải )?)?sofa\b',
+    'trên sofa': r'\b(?:ngồi|nằm) (?:thấp )?(?:trên|ở) (?:ghế )?sofa\b',
+    'thùng rác': r'\b(?:cạnh|sát|gần|bên trái|bên phải) (?:(?:hai|dãy) )?thùng rác\b',
+    'góc dưới trái': r'\b(?:ở|tại|sát|ngay) (?:góc dưới bên trái|góc trái tiền cảnh)\b',
+}
+POSITION_CUES = {name: re.compile(pattern) for name, pattern in POSITION_CUES.items()}
+ACTION = re.compile(r'^(?:cầm |xem điện thoại\b|rửa tay\b|quay lưng\b|ngồi trên\b|bước )')
+
+
+def person_match(weights, total, block, locations, apparel, actions):
+    matching = weights.keys() & block
+    score = sum(weights[phrase] for phrase in matching) / total
+    if locations and apparel and actions:
+        if locations & matching and apparel & matching and actions & matching:
+            return 0.82 * score + 0.18
+        if not locations & matching and any(tag.startswith('vị trí:') for tag in block):
+            return 0.8 * score
+    return score
+
+
 def phrases(text):
     text = re.sub(r'camera (?:gắn |đeo |ở |trên |trước )+(?:trán|đầu)', 'camera gắn trán', text.casefold())
     text = re.sub(r'\b(?:một chiếc|màu)\b', ' ', text)
     text = ' '.join(text.split())
+    text = re.sub(r'\b(?:máy quay|camera) (?:nhỏ )?(?:gắn )?(?:ở |trên |trước )?(?:trán|đầu)\b', 'camera gắn trán', text)
+    text = re.sub(r'\b(?:xem|nhìn (?:xuống |vào )?|bấm|dùng|sử dụng)\s+(?:chiếc )?điện thoại\b', 'xem điện thoại', text)
+    text = re.sub(r'\b(?:ca[ -]?rô|caro)\b', 'ca rô', text)
     text = re.sub(r'\bthớt (?:đỏ cam|đỏ|cam)\b', 'thớt đỏ cam', text)
-    result = set()
+    result = {'vị trí:' + name for name, pattern in POSITION_CUES.items() if pattern.search(text)}
     for sentence in re.split(r'[.!?;\n]+', text):
         colors = r'xanh|xám|đen|trắng|đỏ|cam|vàng|nâu|kem|hồng|tím'
-        striped = re.search(rf'\báo (len|thun|sơ mi)\b.{{0,80}}?\bsọc(?: ngang)? ({colors}) (?:và )?({colors})\b', sentence)
+        striped = re.search(
+            rf'\báo (len|thun|sơ mi)\b.{{0,80}}?\bsọc\b(?: ngang)?(?: ({colors}) (?:và )?({colors})\b)?',
+            sentence,
+        )
         if striped:
-            result.add('sọc áo ' + striped[1] + ' ' + ' '.join(sorted(striped.group(2, 3))))
+            pattern = 'sọc áo ' + striped[1]
+            result.add(pattern)
+            if striped[2]:
+                result.add(pattern + ' ' + ' '.join(sorted(striped.group(2, 3))))
         for shirt in re.finditer(r'\b(?:áo|sơ mi)\s+(?:(?:sơ mi|thể thao|thun|len|khoác)\s+)?'
-                                 r'(xanh(?: dương| lá)?|xám|đen|trắng|đỏ|cam|vàng|nâu)\b', sentence):
+                                 r'(xanh(?: dương| lá)?|xám|đen|trắng|đỏ|cam|vàng|nâu|kem)\b', sentence):
             result.add('áo ' + shirt[1].split()[0])
         for match in re.finditer(
             r'\b(?:cầm|giữ|nắm|nhấc)\s+(?:(?:cái|chiếc|tay cầm)\s+)?'
@@ -46,44 +84,78 @@ def phrases(text):
 class CaptionEvidence:
     def __init__(self, rows):
         self.documents = {}
+        self.kitchen_people = {}
+        self.frame_phrases = {}
         frequency = Counter()
         for row in rows:
             blocks = []
+            kitchen_people = 0
             for sentence in re.split(r'(?<=[.!?;])\s+|\n+', row['caption']):
-                # Keep follow-up sentences ("Người này ...") with their subject.
-                if not blocks or re.search(r'\bngười\s+(?:mặc|đàn|phụ nữ|khác|thứ|đội|đeo)\b', sentence, re.I):
+                # A location and a new person start a new block. Pronouns stay with their person.
+                subject = CAPTION_SUBJECT.match(sentence.strip())
+                if not blocks or subject:
                     blocks.append(set())
+                    if subject and re.search(r'\b(?:bếp|bồn rửa|đảo|tủ lạnh|thùng rác)\b',
+                                             subject.string[:subject.start(1)], re.I):
+                        kitchen_people += 1
                 blocks[-1].update(phrases(sentence))
-            self.documents[row['imageID']] = blocks
-            frequency.update(set().union(*blocks))
+            image_id = row['imageID']
+            self.documents[image_id] = blocks
+            self.kitchen_people[image_id] = kitchen_people
+            self.frame_phrases[image_id] = set().union(*blocks)
+            frequency.update(self.frame_phrases[image_id])
         self.weights = {p: math.log1p(len(self.documents) / count) for p, count in frequency.items()}
 
-    def coverage(self, parts, image_ids):
+    def coverage(self, parts, image_ids, *, single_kitchen=False):
         signatures = []
+        scene_signatures = []
+        explicit_people = 0
         for part in parts:
-            weights = {p: self.weights[p] * (3 if p.startswith('cầm ') or p.startswith('sọc áo ') else 1)
+            weights = {p: self.weights[p] * (3 if p.startswith(('cầm ', 'sọc áo ', 'vị trí:')) else 1)
                        for p in phrases(part) if p in self.weights}
             if weights:
-                signatures.append((weights, sum(weights.values())))
-        if not signatures:
+                if SCENE.match(part):
+                    scene_signatures.append((weights, sum(weights.values())))
+                else:
+                    signatures.append((weights, sum(weights.values())))
+                    explicit_people += bool(re.match(r'một\s+người\b', part, re.I))
+        if not signatures and not scene_signatures:
             return {}
         clothing = [{p for p in weights if re.fullmatch(r'áo (?:xanh|xám|đen|trắng|đỏ|cam|vàng|nâu)', p)}
                     for weights, _ in signatures]
-        separate = (len(clothing) == 2 and all(clothing) and clothing[0].isdisjoint(clothing[1]))
+        separate = len(signatures) == 2 and (
+            explicit_people == 2 or (all(clothing) and clothing[0].isdisjoint(clothing[1]))
+        )
+        person_features = [
+            (weights, total, {p for p in weights if p.startswith('vị trí:')},
+             {p for p in weights if re.fullmatch(r'áo (?:xanh|xám|đen|trắng|đỏ|cam|vàng|nâu|kem)', p)}
+             or {p for p in weights if p.startswith(('áo ', 'sơ mi ', 'sọc áo '))},
+             {p for p in weights if ACTION.match(p)})
+            for weights, total in signatures
+        ]
         coverage = {}
         for image_id in image_ids:
             blocks = self.documents.get(image_id, [])
-            scores = [[sum(weights[p] for p in weights.keys() & block) / total for block in blocks]
-                      for weights, total in signatures]
+            scores = [[person_match(weights, total, block, locations, apparel, actions) for block in blocks]
+                      for weights, total, locations, apparel, actions in person_features]
             if separate:
                 # Either hint may go unmatched when the caption only describes one person.
                 first, second = (row + [0.0] for row in scores)
                 coverage[image_id] = max((0.5 * min(x, y) + 0.25 * (x + y)
                                           for i, x in enumerate(first) for j, y in enumerate(second)
                                           if i != j), default=0.0)
-            else:
+            elif scores:
                 matched = [max(row, default=0.0) for row in scores]
                 coverage[image_id] = 0.5 * min(matched) + 0.5 * sum(matched) / len(matched)
+            score = coverage.get(image_id, 0.0)
+            if scene_signatures:
+                frame = self.frame_phrases.get(image_id, set())
+                scene = sum(sum(weights[p] for p in weights.keys() & frame) / total
+                            for weights, total in scene_signatures) / len(scene_signatures)
+                score = 0.8 * score + 0.2 * scene if signatures else scene
+            if single_kitchen and self.kitchen_people.get(image_id, 0) > 1:
+                score *= 0.85
+            coverage[image_id] = score
         return coverage
 
 
