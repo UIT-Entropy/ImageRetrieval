@@ -196,6 +196,20 @@ class CaptionSearch:
             self.cache.popitem(last=False)
         return output
 
+    def rank_events(self, events, image_ids):
+        unique = list(dict.fromkeys(events))
+        allowed = set(image_ids)
+        rankings = {}
+        with self.lock:
+            for text, vector in zip(unique, self.encode_queries(unique)):
+                points = self.client.query_points(
+                    COLLECTION, query=vector, limit=5000, with_payload=['imageID'],
+                ).points
+                coverage = self.evidence.coverage([text], image_ids)
+                rankings[text] = {p.payload['imageID']: p.score + 0.10 * coverage.get(p.payload['imageID'], 0)
+                                  for p in points if p.payload['imageID'] in allowed}
+        return [rankings[text] for text in events]
+
     def rank(self, combined, parts, image_ids, *, coverage=None):
         allowed = set(image_ids)
         with self.lock:

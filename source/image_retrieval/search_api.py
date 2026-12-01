@@ -60,7 +60,10 @@ class SearchRequest(BaseModel):
     shortlist_ids: list[str] | None = Field(default=None, max_length=5000)
     positive_ids: list[str] = Field(default_factory=list, max_length=100)
     negative_ids: list[str] = Field(default_factory=list, max_length=100)
-    search_mode: Literal['fast', '2b', '8b', 'ensemble', 'caption', 'hybrid'] | None = None
+    search_mode: Literal['fast', '2b', '8b', 'ensemble', 'caption', 'hybrid', 'temporal'] | None = None
+    temporal_events: list[str] = Field(default_factory=list, max_length=5)
+    temporal_target: int = Field(default=1, ge=0, le=4)
+    temporal_max_gap: int = Field(default=60, ge=0, le=5000)
     embedding_models: list[Literal['qwen8b', 'qwen2b', 'siglip2', 'eva', 'dfn']] | None = Field(default=None, min_length=1, max_length=5)
     rerank_model: Literal['off', '2b', '8b'] | None = None
     rerank: bool = False
@@ -70,6 +73,12 @@ class SearchRequest(BaseModel):
 
     @model_validator(mode='after')
     def validate_range(self):
+        if self.search_mode == 'temporal':
+            self.temporal_events = [event.strip() for event in self.temporal_events]
+            if not 2 <= len(self.temporal_events) <= 5 or any(not event or len(event) > 400 for event in self.temporal_events):
+                raise ValueError('Temporal cần 2–5 sự kiện, mỗi sự kiện tối đa 400 ký tự.')
+            if self.temporal_target >= len(self.temporal_events):
+                raise ValueError('Chọn một bước trong chuỗi làm ảnh đích.')
         self.hints = list(dict.fromkeys(hint.strip() for hint in self.hints if hint.strip()))
         if len('\n'.join((self.text, *self.hints))) > 2000:
             raise ValueError('Mô tả và hint tối đa 2.000 ký tự.')
@@ -436,6 +445,36 @@ def create_app(artifacts=None, data=None):
     def search(query: SearchRequest):
         started = time.perf_counter()
         cat = catalog()
+        if query.search_mode == 'temporal':
+            from temporal_search import ordered_paths
+            index = app.state.caption_search
+            if index is None:
+                raise HTTPException(503, 'Temporal cần index caption Qwen 4B.')
+            eligible = {cat.ids[i] for i in cat.candidates(query)}
+            groups = [ids for ids in cat.groups.values()
+                      if len(ids) >= len(query.temporal_events) and any(i in eligible for i in ids)]
+            if not groups:
+                return cat.results(query, [], {}, ranked=True)
+            context_ids = [i for group in groups for i in group]
+            try:
+                event_scores = index.rank_events(query.temporal_events, context_ids)
+            except (OSError, ValueError, RequestException) as exc:
+                raise HTTPException(503, 'Chưa kết nối được worker caption Qwen 4B.') from exc
+            scores, paths = {}, {}
+            for group in groups:
+                for target, score, path in ordered_paths(group, event_scores, query.temporal_target,
+                                                        query.temporal_max_gap):
+                    if target in eligible:
+                        point = cat.index[target]
+                        scores[point], paths[target] = score, path
+            order = sorted(scores, key=lambda point: (-scores[point], point))
+            result = cat.results(query, order, scores, ranked=True)
+            for hit in result['items']:
+                hit['temporalPath'] = [
+                    {key: item[key] for key in ('imageID', 'frame', 'thumbnailUrl')}
+                    for item in map(cat.hit, paths[hit['imageID']])
+                ]
+            return result
         if query.search_mode == 'caption':
             index = app.state.caption_search
             if index is None:

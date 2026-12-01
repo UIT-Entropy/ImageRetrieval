@@ -97,7 +97,14 @@ codex login
 codex login status
 ```
 
-Dùng tài khoản có quyền dùng `gpt-6-luna`. Nếu API không tìm thấy CLI, đặt `CODEX_QUERY_EXECUTABLE` trong `.env` rồi khởi động lại. Nhấn **Ctrl+G** để mở agent.
+Chọn provider và model trong .env rồi khởi động lại API. Nhấn **Ctrl+G** để mở agent.
+
+| Provider | Cấu hình | Đăng nhập |
+| --- | --- | --- |
+| Codex CLI (mặc định) | QUERY_AGENT_PROVIDER=codex, CODEX_QUERY_MODEL=gpt-6-luna | codex login |
+| Claude Code | QUERY_AGENT_PROVIDER=claude, CLAUDE_QUERY_MODEL=haiku hoặc sonnet, opus, model ID | claude auth login |
+
+Cài [Claude Code](https://code.claude.com/docs/en/setup) nếu chọn Claude. Dùng model mà tài khoản của bạn có quyền truy cập. Nếu executable ngoài PATH, đặt CODEX_QUERY_EXECUTABLE hoặc CLAUDE_QUERY_EXECUTABLE theo provider.
 
 | Cú pháp | Bộ lọc |
 | --- | --- |
@@ -114,4 +121,18 @@ Ví dụ có thể copy: **đúng 2 người, thêm áo đỏ, ngày 1, từ 8h 
 Bộ lọc nhanh dùng số đếm detection và giữ các điều kiện hiện tại ngoài phần vừa sửa.
 Có thể dùng tên nhãn tiếng Anh trong bộ lọc hoặc alias tiếng Việt. Màu xanh
 nên ghi rõ **xanh lá** hoặc **xanh dương**. Các câu mô tả hành động, câu có điều kiện
-ngoài cú pháp hoặc cần số đếm metadata gốc được chuyển nguyên câu sang Luna.
+ngoài cú pháp hoặc cần số đếm metadata gốc được chuyển sang provider đã chọn để lập kế hoạch tìm ảnh.
+
+## System architecture
+
+[LaTeX](docs/system_architecture.tex) · [PDF](docs/system_architecture.pdf). Build: `cd docs` rồi `tectonic system_architecture.tex`.
+
+### Temporal Search
+
+Mở tìm kiếm bằng Ctrl+S và chọn **Temporal** (cần index và worker caption Qwen 4B).
+Nhập 2–5 sự kiện theo thứ tự, chọn bước làm ảnh đích và khoảng cách theo số vị trí
+trong chuỗi frame đã lưu. Ví dụ bước 1 “Người áo xám cầm ấm trà”, bước 2 “Hai
+người đối diện, một người rửa chén”, chọn bước 2. Kết quả là ảnh đích. Mở ảnh để
+xem các frame bằng chứng của từng bước. Quy hoạch động chọn chuỗi có điểm caption
+trung bình cao nhất qua mỗi ảnh đích, trong cùng ngày, nguồn và giờ. Bộ lọc áp dụng
+cho ảnh đích. Các điểm là tín hiệu xếp hạng, nên kiểm tra lại chuỗi trước khi nộp.

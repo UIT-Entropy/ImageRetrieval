@@ -22,6 +22,36 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks())
 
 describe('image workbench entry and shortcuts', () => {
+  it('searches a temporal sequence and opens evidence for the selected target', async () => {
+    sessionStorage.setItem('image-practice', 'true')
+    vi.mocked(imageApi.health).mockResolvedValue({
+      status: 'ok', images: 2, objects: 0, queryEncoder: 'disabled',
+      model: 'Qwen', captionSearch: true,
+    })
+    vi.mocked(imageApi.search).mockImplementation(async request => ({
+      items: request.search_mode === 'temporal' ? [{ ...hits[1], temporalPath: hits }] : [],
+      total: request.search_mode === 'temporal' ? 1 : 0,
+      ranked: request.search_mode === 'temporal', offset: 0, limit: request.limit,
+    }))
+    vi.spyOn(imageApi, 'detail').mockImplementation(async id => ({
+      ...hits[id === 'a' ? 0 : 1], objects: [], neighbors: [], originalDescription: '',
+      videoFrameCount: 2, videoFramePosition: id === 'a' ? 0 : 1, previousImageID: null, nextImageID: null,
+    }))
+    mount()
+    fireEvent.click(await screen.findByRole('button', { name: 'Temporal' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Bước 1' }), { target: { value: 'Cầm ấm trà' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Bước 2 · ảnh đích' }), { target: { value: 'Rửa chén' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Tìm theo chuỗi' }))
+    await waitFor(() => expect(imageApi.search).toHaveBeenLastCalledWith(expect.objectContaining({
+      search_mode: 'temporal', temporal_events: ['Cầm ấm trà', 'Rửa chén'], temporal_target: 1,
+    })))
+    fireEvent.click(await screen.findByRole('img', { name: 'b' }))
+    const evidence = await screen.findByRole('button', { name: /Bước 1.*Cầm ấm trà/ })
+    fireEvent.click(evidence)
+    expect(await screen.findByRole('heading', { name: 'a' })).toBeVisible()
+    expect(evidence).toHaveAttribute('aria-pressed', 'true')
+  })
+
   it('keeps named question searches separate and restores them after reload', async () => {
     sessionStorage.setItem('image-practice', 'true')
     vi.mocked(imageApi.health).mockResolvedValue({
@@ -184,7 +214,7 @@ describe('image workbench entry and shortcuts', () => {
 
   it('keeps user and assistant turns when chat is collapsed and reopened', async () => {
     sessionStorage.setItem('image-practice', 'true')
-    vi.spyOn(imageApi, 'parse').mockResolvedValue({ model: 'gpt-6-luna', engine: 'local', message: 'Đã chỉnh số người.', warnings: [], needs_clarification: false, query: { text: '', objects: [{ label: 'person', min_count: 2, max_count: 2 }], offset: 0, limit: 60 }, elapsedMs: 0, usage: { input_tokens: 0, output_tokens: 0 } })
+    vi.spyOn(imageApi, 'parse').mockResolvedValue({ model: 'gpt-6-luna', engine: 'codex', message: 'Đã chỉnh số người.', warnings: [], needs_clarification: false, plan: { state: 'ready', tool: 'search_images' }, query: { text: '', hints: ['A white-shirted person sits on the sofa.'], objects: [{ label: 'person', min_count: 2, max_count: 2 }], offset: 0, limit: 60 }, elapsedMs: 0, usage: { input_tokens: 0, output_tokens: 0 } })
     mount()
     await screen.findByRole('heading', { name: 'Khám phá ảnh' })
     fireEvent.keyDown(window, { key: 'g', ctrlKey: true })
@@ -196,6 +226,6 @@ describe('image workbench entry and shortcuts', () => {
     fireEvent.keyDown(input, { key: 'g', ctrlKey: true })
     fireEvent.keyDown(window, { key: 'g', ctrlKey: true })
     expect(screen.getByRole('log')).toHaveTextContent('Đã chỉnh số người')
-    await waitFor(() => expect(imageApi.search).toHaveBeenLastCalledWith(expect.objectContaining({ objects: [{ label: 'person', min_count: 2, max_count: 2 }] })))
+    await waitFor(() => expect(imageApi.search).toHaveBeenLastCalledWith(expect.objectContaining({ hints: ['A white-shirted person sits on the sofa.'], objects: [{ label: 'person', min_count: 2, max_count: 2 }] })))
   })
 })

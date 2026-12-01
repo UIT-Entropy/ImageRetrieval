@@ -2,6 +2,7 @@ export type ImageHit = {
   imageID: string; day: string; hour: number; frame: number; source: string; batch: string; videoID: string
   score: number | null; rerankScore?: number; thumbnailUrl: string; imageUrl: string; objectCounts: Record<string, number>
   metadataObjectCounts: Record<string, number>
+  temporalPath?: { imageID: string; frame: number; thumbnailUrl: string }[]
   constraintCounts?: { label: string; color: string | null; source: 'detected' | 'metadata'; count: number }[]
 }
 export type DetectedObject = {
@@ -15,9 +16,10 @@ export type ImageObjectFilter = { label: string; color?: string | null; min_coun
 export type EmbeddingModel = 'qwen8b' | 'qwen2b' | 'siglip2' | 'eva' | 'dfn'
 export type ImageSearchRequest = {
   hints?: string[]
+  temporal_events?: string[]; temporal_target?: number; temporal_max_gap?: number
   text: string; reference_id?: string; query_asset?: string; day?: string; source?: string
   hour_from?: number; hour_to?: number; objects: ImageObjectFilter[]; shortlist_ids?: string[]
-  search_mode?: 'fast' | '2b' | '8b' | 'ensemble' | 'caption' | 'hybrid'; embedding_models?: EmbeddingModel[]
+  search_mode?: 'fast' | '2b' | '8b' | 'ensemble' | 'caption' | 'hybrid' | 'temporal'; embedding_models?: EmbeddingModel[]
   rerank_model?: 'off' | '2b' | '8b'
   rerank?: boolean; rerank_k?: number
   positive_ids?: string[]; negative_ids?: string[]
@@ -26,7 +28,7 @@ export type ImageSearchRequest = {
 export type ImageResults = { items: ImageHit[]; total: number; ranked: boolean; reranked?: boolean; failedModels?: EmbeddingModel[]; offset: number; limit: number }
 export type ImageFacets = { days: string[]; sources: string[]; labels: string[]; colors: string[]; hours: number[] }
 export type ImageHealth = { status: string; images: number; objects: number; queryEncoder: string; queryReranker?: string; model: string; multiModel?: boolean; captionSearch?: boolean; localRuntime?: boolean; availableModels?: EmbeddingModel[] }
-export type AgentAnswer = { model: string; engine?: 'local' | 'cache' | 'luna'; usage?: { input_tokens?: number; output_tokens?: number }; message: string; warnings: string[]; needs_clarification: boolean; query: ImageSearchRequest; elapsedMs: number }
+export type AgentAnswer = { model: string; engine?: 'local' | 'cache' | 'codex' | 'claude'; usage?: { input_tokens?: number; output_tokens?: number }; message: string; warnings: string[]; needs_clarification: boolean; plan?: { state: 'ready' | 'clarify'; tool: 'search_images' | null }; query: ImageSearchRequest; elapsedMs: number }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api/images${path}`, init)

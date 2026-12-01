@@ -2,7 +2,7 @@
 from collections import defaultdict
 import unittest
 import os
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import numpy as np
 from fastapi.testclient import TestClient
 
@@ -63,6 +63,29 @@ class SearchTests(unittest.TestCase):
         missing=self.cat.search(SearchRequest(objects=[{'label':'shirt','min_count':0,'max_count':0,'count_source':'metadata'}]))
         self.assertEqual(missing['total'],0)
         with self.assertRaises(ValueError): SearchRequest(objects=[{'label':'shirt','color':'red','count_source':'metadata'}])
+
+    def test_temporal_returns_filtered_target_with_context_in_same_group(self):
+        for i, row in enumerate(self.cat.rows):
+            row.update(hour=8, frame=20 * i)
+        self.cat.groups = {('day1', 'Kitchen', 8): ['a', 'b', 'c']}
+        app = create_app()
+        app.state.catalog = self.cat
+        app.state.caption_search = Mock()
+        app.state.caption_search.rank_events.return_value = [
+            {'a': .9, 'b': .6}, {'b': .8}, {'c': .7},
+        ]
+        payload = {'search_mode':'temporal', 'temporal_events':['before', 'target', 'after'],
+                   'temporal_target':1, 'temporal_max_gap':1,
+                   'objects':[{'label':'cup','color':'white'}]}
+        client = TestClient(app)
+        response = client.post('/api/images/search', json=payload)
+        self.assertEqual(response.status_code, 200)
+        result = response.json()
+        self.assertEqual(result['total'], 1)
+        target = result['items'][0]
+        self.assertEqual(target['imageID'], 'b')
+        self.assertEqual([step['imageID'] for step in target['temporalPath']], ['a', 'b', 'c'])
+        self.assertEqual(client.post('/api/images/search', json={**payload, 'temporal_target':4}).status_code, 422)
 
     def test_feedback_reranks_by_vectors_and_keeps_hard_filters(self):
         base=(self.cat.vectors[0]+self.cat.vectors[1])/np.sqrt(2)

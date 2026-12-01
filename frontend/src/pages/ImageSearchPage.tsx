@@ -118,7 +118,27 @@ function ImageSearchWorkbench({ session, onAccount }: { session: DRESSession; on
   const resultsRef = useRef<HTMLElement>(null)
   const multiModel = health.data?.multiModel
   const availableModels = health.data?.availableModels ?? Object.keys(embeddingLabels) as EmbeddingModel[]
-  const captionMode = draft.search_mode === 'caption'
+  const temporalMode = draft.search_mode === 'temporal'
+  const temporalEvents = draft.temporal_events ?? ['', '']
+  const temporalTarget = draft.temporal_target ?? 1
+  const captionMode = draft.search_mode === 'caption' || temporalMode
+  const singleFrameMode = useRef<ImageSearchRequest['search_mode']>(undefined)
+  const setTemporal = (enabled: boolean) => {
+    if (enabled === temporalMode) return
+    if (enabled) singleFrameMode.current = draft.search_mode
+    setDraft(d => enabled
+      ? { ...d, search_mode: 'temporal', reference_id: undefined, query_asset: undefined,
+          positive_ids: [], negative_ids: [], rerank: false, rerank_model: 'off',
+          temporal_events: d.temporal_events ?? ['', d.text], temporal_target: d.temporal_target ?? 1 }
+      : { ...d, search_mode: singleFrameMode.current })
+  }
+  const moveTemporalStep = (from: number, to: number) => {
+    const steps = [...temporalEvents]
+    const [step] = steps.splice(from, 1)
+    steps.splice(to, 0, step)
+    setDraft(d => ({ ...d, temporal_events: steps,
+      temporal_target: temporalTarget === from ? to : temporalTarget === to ? from : temporalTarget }))
+  }
   const encoderAvailable = !!health.data && (multiModel || captionMode || health.data.queryEncoder !== 'disabled')
   const upload = useMutation({ mutationFn: imageApi.upload })
 
@@ -181,7 +201,7 @@ function ImageSearchWorkbench({ session, onAccount }: { session: DRESSession; on
     if (name && !question) setHistoryOpen(false)
   }
   const similar = (id: string) => {
-    const next = { ...draft, reference_id: id, query_asset: undefined, text: '', positive_ids: [], negative_ids: [] }
+    const next = { ...draft, search_mode: draft.search_mode === 'temporal' ? singleFrameMode.current : draft.search_mode, reference_id: id, query_asset: undefined, text: '', positive_ids: [], negative_ids: [] }
     setPreview(null); setSelected(null); runSearch(next)
   }
   const feedback = (id: string, kind: 'positive_ids' | 'negative_ids') => {
@@ -245,7 +265,7 @@ function ImageSearchWorkbench({ session, onAccount }: { session: DRESSession; on
     updateFilter(i, op === 'eq' ? { min_count: value, max_count: value } : op === 'lte' ? { min_count: 0, max_count: value } : op === 'range' ? { min_count: value, max_count: Math.max(value, f.max_count ?? value+1) } : { min_count: value, max_count: null })
   }
   const askAgent = async () => {
-    if (!agentInstruction.trim() || agent.isPending) return
+    if (temporalMode || !agentInstruction.trim() || agent.isPending) return
     const instruction = agentInstruction.trim()
     const snapshot = JSON.stringify(draft)
     setMessages(m => [...m, { role: 'user', text: instruction }])
@@ -256,11 +276,10 @@ function ImageSearchWorkbench({ session, onAccount }: { session: DRESSession; on
       if (snapshot !== JSON.stringify(draftRef.current)) {
         setMessages(m => [...m, { role: 'assistant', text: 'Điều kiện đã thay đổi trong lúc agent chạy. Gửi lại yêu cầu để sửa trên điều kiện mới nhất.' }]); return
       }
-      setMessages(m => [...m, { role: 'assistant', warnings: answer.warnings, text: `${answer.message} · ${answer.engine === 'local' ? 'Cục bộ · ' : answer.engine === 'cache' ? 'Cache · ' : 'Luna · '}${(answer.elapsedMs/1000).toFixed(1)}s${answer.usage?.input_tokens !== undefined ? ` · ${answer.usage.input_tokens} input / ${answer.usage.output_tokens ?? 0} output token` : ''}` }])
-      if (!answer.needs_clarification) runSearch({
-        ...answer.query, hints: draft.hints, search_mode: draft.search_mode,
-        embedding_models: draft.embedding_models, rerank_model: draft.rerank_model,
-      })
+      setMessages(m => [...m, { role: 'assistant', warnings: answer.warnings, text: `${answer.message} · ${answer.engine === 'local' ? 'Cục bộ · ' : answer.engine === 'cache' ? 'Cache · ' : (answer.engine === 'claude' ? 'Claude' : 'Codex') + ' (' + answer.model + ') · '}${(answer.elapsedMs/1000).toFixed(1)}s${answer.usage?.input_tokens !== undefined ? ` · ${answer.usage.input_tokens} input / ${answer.usage.output_tokens ?? 0} output token` : ''}` }])
+      if (answer.plan ? answer.plan.tool === 'search_images' : !answer.needs_clarification) {
+        runSearch(answer.query)
+      }
     } catch (error) { setMessages(m => [...m, { role: 'assistant', text: (error as Error).message }]) }
   }
   const exportSaved = () => {
@@ -291,8 +310,42 @@ function ImageSearchWorkbench({ session, onAccount }: { session: DRESSession; on
         <div className="row"><h2 className="grow">Tìm ảnh</h2><Button className="icon sm" aria-label="Thu gọn tìm kiếm" onClick={() => setPanel(null)}><X size={15} /></Button></div>
         {health.isError && <p role="alert" className="image-error">Không kết nối được backend ảnh. Chạy search_api.py ở cổng 8100.</p>}
         <form className="stack" onSubmit={event => { event.preventDefault(); runSearch() }}>
-          <label className="field">Mô tả nội dung<textarea rows={4} value={draft.text} onChange={e => setDraft(d => ({ ...d, text: e.target.value }))} placeholder="Ví dụ: người áo đỏ đứng cạnh bồn rửa…" disabled={!encoderAvailable} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); runSearch() } }} /></label>
-          {(multiModel || captionMode) && <fieldset className="stack image-hints">
+          {(health.data?.captionSearch || temporalMode) && <div className="row" aria-label="Kiểu tìm kiếm">
+            <Button type="button" aria-pressed={!temporalMode} className={temporalMode ? 'sm' : 'primary sm'} onClick={() => setTemporal(false)} disabled={!temporalMode}>Một ảnh</Button>
+            <Button type="button" aria-pressed={temporalMode} className={temporalMode ? 'primary sm' : 'sm'} onClick={() => setTemporal(true)}>Temporal</Button>
+          </div>}
+          {temporalMode && <fieldset className="stack image-hints">
+            <legend>Chuỗi sự kiện · trước → sau</legend>
+            <label className="field">Ảnh đích<select value={temporalTarget} onChange={e => setDraft(d => ({ ...d, temporal_target: Number(e.target.value) }))}>
+              {temporalEvents.map((_, i) => <option key={i} value={i}>Bước {i + 1}</option>)}
+            </select></label>
+            {temporalEvents.map((event, i) => <div className="row" key={i}>
+              <label className="field grow">Bước {i + 1}{i === temporalTarget ? ' · ảnh đích' : ''}
+                <textarea required rows={2} maxLength={400} value={event}
+                  placeholder={i === temporalTarget ? 'Mô tả ảnh cần tìm' : 'Mô tả sự kiện xảy ra ở bước này'}
+                  onChange={e => setDraft(d => ({ ...d, temporal_events: temporalEvents.map((value, j) => j === i ? e.target.value : value) }))} />
+              </label>
+              <div className="stack">
+              <Button type="button" className="icon sm" aria-label={'Đưa bước ' + (i + 1) + ' lên'} disabled={i === 0}
+                onClick={() => moveTemporalStep(i, i - 1)}>↑</Button>
+              <Button type="button" className="icon sm" aria-label={'Đưa bước ' + (i + 1) + ' xuống'} disabled={i === temporalEvents.length - 1}
+                onClick={() => moveTemporalStep(i, i + 1)}>↓</Button>
+              <Button type="button" className="icon sm" aria-label={'Bỏ bước ' + (i + 1)} disabled={temporalEvents.length <= 2}
+                onClick={() => setDraft(d => ({ ...d, temporal_events: temporalEvents.filter((_, j) => j !== i),
+                  temporal_target: Math.min(temporalEvents.length - 2, temporalTarget - Number(i < temporalTarget)) }))}><X size={14} /></Button>
+              </div>
+            </div>)}
+            <Button type="button" className="sm" disabled={temporalEvents.length >= 5}
+              onClick={() => setDraft(d => ({ ...d, temporal_events: [...temporalEvents, ''] }))}>+ Thêm bước</Button>
+            <label className="field">Khoảng cách tối đa giữa hai bước<select value={draft.temporal_max_gap ?? 60}
+              onChange={e => setDraft(d => ({ ...d, temporal_max_gap: Number(e.target.value) }))}>
+              <option value={15}>15 vị trí</option><option value={30}>30 vị trí</option><option value={60}>60 vị trí</option>
+              <option value={120}>120 vị trí</option><option value={0}>Không giới hạn trong cùng giờ</option>
+            </select></label>
+            <span className="small muted">Cùng giờ, theo thứ tự frame. Bộ lọc áp dụng cho ảnh đích.</span>
+          </fieldset>}
+          {!temporalMode && <label className="field">Mô tả nội dung<textarea rows={4} value={draft.text} onChange={e => setDraft(d => ({ ...d, text: e.target.value }))} placeholder="Ví dụ: người áo đỏ đứng cạnh bồn rửa…" disabled={!encoderAvailable} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); runSearch() } }} /></label>}
+          {!temporalMode && (multiModel || captionMode) && <fieldset className="stack image-hints">
             <legend>Hint bổ sung</legend>
             {(draft.hints ?? []).map((hint, index) => <div className="row" key={index}>
               <label className="field grow">Hint {index + 1}<textarea autoFocus rows={2} value={hint} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); runSearch() } }} placeholder="Thêm một dấu hiệu để nhận ra đúng ảnh"
@@ -304,9 +357,9 @@ function ImageSearchWorkbench({ session, onAccount }: { session: DRESSession; on
             <Button type="button" className="sm" disabled={(draft.hints?.length ?? 0) >= 8}
               onClick={() => setDraft(d => ({ ...d, hints: [...(d.hints ?? []), ''] }))}>+ Thêm hint</Button>
           </fieldset>}
-          <Button className="primary" type="submit" disabled={upload.isPending || (!!draft.query_asset && !encoderAvailable)}>{results.isFetching ? <Spinner /> : <Search size={16} />}Tìm ảnh</Button>
-          <details><summary>{{ fast: 'SigLIP2', '2b': 'Qwen 2B', '8b': 'Qwen 8B', ensemble: 'Ensemble', caption: 'Caption', hybrid: 'Hybrid' }[draft.search_mode ?? 'fast']} · Top {draft.limit ?? 20}</summary><div className="stack">
-            <label className="field">Model tìm kiếm<select value={draft.search_mode ?? 'fast'} onChange={e => {
+          <Button className="primary" type="submit" disabled={upload.isPending || (!!draft.query_asset && !encoderAvailable) || (temporalMode && temporalEvents.some(event => !event.trim()))}>{results.isFetching ? <Spinner /> : <Search size={16} />}{temporalMode ? 'Tìm theo chuỗi' : 'Tìm ảnh'}</Button>
+          <details><summary>{{ fast: 'SigLIP2', '2b': 'Qwen 2B', '8b': 'Qwen 8B', ensemble: 'Ensemble', caption: 'Caption', hybrid: 'Hybrid', temporal: 'Temporal' }[draft.search_mode ?? 'fast']} · Top {draft.limit ?? 20}</summary><div className="stack">
+            {!temporalMode && <label className="field">Model tìm kiếm<select value={draft.search_mode ?? 'fast'} onChange={e => {
               const mode = e.target.value as ImageSearchRequest['search_mode']
               setDraft(d => mode === 'caption'
                 ? { ...d, search_mode: mode, reference_id: undefined, query_asset: undefined,
@@ -316,7 +369,7 @@ function ImageSearchWorkbench({ session, onAccount }: { session: DRESSession; on
               {availableModels.includes('siglip2') && <option value="fast">Nhanh · SigLIP2</option>}{availableModels.includes('qwen2b') && <option value="2b">Qwen 2B</option>}<option value="ensemble">Ensemble</option>
               {health.data?.captionSearch && <option value="caption">Caption · Qwen 4B</option>}
               {health.data?.captionSearch && multiModel && <option value="hybrid">Hybrid · Caption + Ảnh (RRF)</option>}
-            </select></label>
+            </select></label>}
             {draft.search_mode === 'ensemble' && <div className="row wrap">
               {(Object.entries(embeddingLabels) as [EmbeddingModel, string][]).filter(([name]) => availableModels.includes(name)).map(([name, label]) => {
                 const selected = draft.embedding_models ?? defaultEnsemble
@@ -334,13 +387,14 @@ function ImageSearchWorkbench({ session, onAccount }: { session: DRESSession; on
             onChange={e => setDraft(d => ({ ...d, limit: Number(e.target.value), offset: 0 }))}>
             {[1, 3, 5, 10, 20, 40, 60, 100, 120].map(value => <option key={value} value={value}>{value}</option>)}
           </select></label>
-          {(draft.rerank_model ?? (draft.rerank ? '2b' : 'off')) !== 'off' && <label className="field">Rerank K · số ảnh chấm lại<select value={draft.rerank_k ?? 5}
+          {!temporalMode && (draft.rerank_model ?? (draft.rerank ? '2b' : 'off')) !== 'off' && <label className="field">Rerank K · số ảnh chấm lại<select value={draft.rerank_k ?? 5}
             onChange={e => setDraft(d => ({ ...d, rerank_k: Number(e.target.value) }))}>
             {[1, 3, 5, 10, 20, 50].map(value => <option key={value} value={value}>{value}</option>)}
           </select></label>}
-          {!multiModel && <p className="small muted">Xem trước cấu hình model. Bật profile multi để áp dụng.</p>}
+          {!multiModel && !temporalMode && <p className="small muted">Xem trước cấu hình model. Bật profile multi để áp dụng.</p>}
           </div></details>
-          <details><summary>Ảnh tham chiếu và bộ lọc</summary><div className="stack">
+          <details><summary>{temporalMode ? 'Bộ lọc ảnh đích' : 'Ảnh tham chiếu và bộ lọc'}</summary><div className="stack">
+          {!temporalMode && <>
           {!encoderAvailable && <p className="small muted">Chưa kết nối query encoder. Lọc dữ liệu và “Tìm tương tự” bằng ảnh trong tập đã dùng được.</p>}
           <div className="image-drop" tabIndex={0} onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); void acceptImage(e.dataTransfer.files[0]) }} onPaste={e => { const file = Array.from(e.clipboardData.files).find(f => f.type.startsWith('image/')); if (file) { e.preventDefault(); void acceptImage(file) } }}>
             {preview ? <img src={preview} alt="Ảnh query" /> : draft.reference_id ? <img src={`/api/images/media/${encodeURIComponent(draft.reference_id)}?thumbnail=true`} alt="Ảnh tham chiếu" /> : <button type="button" className="image-drop-label" disabled={!encoderAvailable || upload.isPending} onClick={() => fileInput.current?.click()}><ImagePlus size={23} /><strong>Ảnh query</strong><span className="muted">Upload · kéo thả · Ctrl+V</span></button>}
@@ -348,6 +402,7 @@ function ImageSearchWorkbench({ session, onAccount }: { session: DRESSession; on
           </div>
           {(draft.reference_id || draft.query_asset) && <div className="row"><span className="small muted grow">{draft.reference_id ?? 'Ảnh upload'}</span><Button type="button" className="icon sm" aria-label="Bỏ ảnh query" onClick={clearImage}><Trash2 size={14} /></Button></div>}
           {upload.isPending && <Spinner />}{uploadError && <p role="alert" className="image-error">{uploadError}</p>}
+          </>}
           <div className="image-filter-pair">
             <label className="field">Ngày<select value={draft.day ?? ''} onChange={e => setDraft(d => ({ ...d, day: e.target.value || undefined }))}><option value="">Tất cả</option>{facets.data?.days.map(x => <option key={x}>{x}</option>)}</select></label>
             <label className="field">Nguồn<select value={draft.source ?? ''} onChange={e => setDraft(d => ({ ...d, source: e.target.value || undefined }))}><option value="">Tất cả</option>{facets.data?.sources.map(x => <option key={x}>{x}</option>)}</select></label>
@@ -367,7 +422,7 @@ function ImageSearchWorkbench({ session, onAccount }: { session: DRESSession; on
             {countOperator(f) === 'range' && <input aria-label={`Số lượng tối đa ${i+1}`} type="number" min={f.min_count} max={100} value={f.max_count ?? f.min_count} onChange={e => updateFilter(i, { max_count: Math.max(f.min_count, Math.min(100, Number(e.target.value))) })} />}
             </div><select aria-label={`Nguồn số đếm ${i+1}`} value={f.count_source ?? 'detected'} onChange={e => updateFilter(i, { count_source: e.target.value as 'detected' | 'metadata' })}><option value="detected">Detection mới · có màu</option><option value="metadata" disabled={!!f.color}>Metadata gốc · không có màu</option></select>
           </div>)}
-          {!multiModel && <label className="row small"><input type="checkbox" checked={draft.rerank ?? false} disabled={!health.data?.queryReranker || health.data.queryReranker === 'disabled'} onChange={e => setDraft(d => ({ ...d, rerank: e.target.checked }))} />Qwen reranker</label>}
+          {!multiModel && !captionMode && <label className="row small"><input type="checkbox" checked={draft.rerank ?? false} disabled={!health.data?.queryReranker || health.data.queryReranker === 'disabled'} onChange={e => setDraft(d => ({ ...d, rerank: e.target.checked }))} />Qwen reranker</label>}
           </div></details>
           <Button type="button" onClick={() => { clearImage(); setOnlySaved(false); runSearch(emptyQuery, false, false) }}>Xóa điều kiện</Button>
         </form>
@@ -386,18 +441,20 @@ function ImageSearchWorkbench({ session, onAccount }: { session: DRESSession; on
             <Button onClick={() => runSearch({ ...query, search_mode: '2b' })}>Tìm bằng Qwen ảnh 2B</Button>}</div>}
         {historyStorageError && <p role="alert" className="image-error">Bộ nhớ trình duyệt không lưu được BXH mới. BXH này hiện chỉ còn trong tab.</p>}
         {results.isPending && <div className="empty-state"><Spinner />Đang tải ảnh…</div>}
-        {results.data?.total === 0 && <div className="empty-state">Không có ảnh phù hợp. Thử giảm số điều kiện hoặc bỏ màu.</div>}
+        {results.data?.total === 0 && <div className="empty-state">{query.search_mode === 'temporal'
+          ? 'Không có chuỗi hợp lệ. Thử tăng khoảng cách hoặc nới bộ lọc ảnh đích.'
+          : 'Không có ảnh phù hợp. Thử giảm số điều kiện hoặc bỏ màu.'}</div>}
         <div className="keyframe-grid" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
           {items?.map((hit, i) => <article className={`keyframe-tile ${active === i ? 'active' : ''}`} key={hit.imageID} tabIndex={0} onFocus={() => setActive(i)} onClick={() => { setActive(i); openResult(hit.imageID) }} onDoubleClick={() => similar(hit.imageID)}>
             <RetryImage className={fit} src={hit.thumbnailUrl} alt={hit.imageID} loading="lazy" />
             <span className="rank-chip">#{query.offset+i+1}</span>
             <button className={`tile-star ${shortlist.includes(hit.imageID) ? 'active' : ''}`} aria-label={`Shortlist ${hit.imageID}`} onClick={e => { e.stopPropagation(); toggleSaved(hit.imageID) }}><Star size={15} fill={shortlist.includes(hit.imageID) ? 'currentColor' : 'none'} /></button>
             <div className="image-tile-actions" onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
-              <button className={query.positive_ids?.includes(hit.imageID) ? 'liked' : ''} aria-label={`Like ${hit.imageID}`} aria-pressed={query.positive_ids?.includes(hit.imageID) ?? false} title="Like" onClick={() => feedback(hit.imageID, 'positive_ids')}><ThumbsUp size={15} /></button>
-              <button className={query.negative_ids?.includes(hit.imageID) ? 'disliked' : ''} aria-label={`Dislike ${hit.imageID}`} aria-pressed={query.negative_ids?.includes(hit.imageID) ?? false} title="Dislike" onClick={() => feedback(hit.imageID, 'negative_ids')}><ThumbsDown size={15} /></button>
+              {query.search_mode !== 'temporal' && <><button className={query.positive_ids?.includes(hit.imageID) ? 'liked' : ''} aria-label={`Like ${hit.imageID}`} aria-pressed={query.positive_ids?.includes(hit.imageID) ?? false} title="Like" onClick={() => feedback(hit.imageID, 'positive_ids')}><ThumbsUp size={15} /></button>
+              <button className={query.negative_ids?.includes(hit.imageID) ? 'disliked' : ''} aria-label={`Dislike ${hit.imageID}`} aria-pressed={query.negative_ids?.includes(hit.imageID) ?? false} title="Dislike" onClick={() => feedback(hit.imageID, 'negative_ids')}><ThumbsDown size={15} /></button></>}
               <button aria-label={`Submit ${hit.imageID}`} title={session.connected ? 'Submit' : 'Đăng nhập DRES'} disabled={!session.connected || !session.evaluation_id || quickSubmit.isPending} onClick={() => submitImage(hit.imageID)}>{quickSubmit.isPending && quickSubmit.variables && 'image_id' in quickSubmit.variables && quickSubmit.variables.image_id === hit.imageID ? <Spinner /> : <Send size={15} />}</button>
             </div>
-            <footer className="tile-overlay"><span>{hit.source} · {hour(hit.hour)}</span><span>f{hit.frame}</span>{hit.score !== null && <span className="score-chip">{(hit.rerankScore ?? hit.score).toFixed(3)}</span>}</footer>
+            <footer className="tile-overlay"><span>{hit.source} · {hour(hit.hour)}</span><span>f{hit.frame}{hit.temporalPath ? ' · Chuỗi ' + hit.temporalPath.length + ' bước' : ''}</span>{hit.score !== null && <span className="score-chip">{(hit.rerankScore ?? hit.score).toFixed(3)}</span>}</footer>
             {!!hit.constraintCounts?.length && <div className="image-count-evidence">{hit.constraintCounts.slice(0,2).map((f,j) => <span key={j}>{f.label}{f.color ? `/${f.color}` : ''}: {f.count} {f.source === 'metadata' ? '(gốc)' : ''}</span>)}</div>}
           </article>)}
         </div>
@@ -413,19 +470,19 @@ function ImageSearchWorkbench({ session, onAccount }: { session: DRESSession; on
         </div>
       </section>
       {panel === 'agent' && <aside id="agent-chat-panel" aria-label="Chat agent tìm kiếm" className="image-chat panel">
-        <div className="row"><div className="grow"><strong>Trợ lý tìm ảnh</strong><div className="small muted">GPT-6 Luna · Ctrl+G bật/tắt</div></div><Button className="icon sm" aria-label="Thu gọn agent" onClick={() => setPanel(null)}><X size={15} /></Button></div>
+        <div className="row"><div className="grow"><strong>Trợ lý tìm ảnh</strong><div className="small muted">Ctrl+G bật/tắt</div></div><Button className="icon sm" aria-label="Thu gọn agent" onClick={() => setPanel(null)}><X size={15} /></Button></div>
         <div className="image-chat-log" role="log" aria-label="Hội thoại tìm kiếm" aria-live="polite">
           {messages.map((message, i) => <div key={i} className={`image-chat-bubble ${message.role}`}><span className="small muted">{message.role === 'user' ? 'Bạn' : 'Trợ lý'}</span><p>{message.text}</p>{message.warnings?.map((w,j) => <p className="image-agent-warning small" key={j}>{w}</p>)}</div>)}
           {agent.isPending && <div className="image-chat-bubble assistant" role="status"><Spinner /> Đang hiểu yêu cầu…</div>}<div ref={chatEnd} />
         </div>
         <form className="image-chat-compose stack" onSubmit={e => { e.preventDefault(); void askAgent() }}>
           <textarea ref={chatInput} aria-label="Yêu cầu agent" rows={3} value={agentInstruction} onChange={e => setAgentInstruction(e.target.value)} placeholder="Mô tả ảnh hoặc chỉnh điều kiện…" onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void askAgent() } }} />
-          <div className="row"><Button type="button" className="sm" disabled={agent.isPending || !messages.length} onClick={() => { setMessages([]); setAgentHistory([]) }}>Xóa chat</Button><span className="grow" /><Button type="submit" className="primary" disabled={agent.isPending || !agentInstruction.trim()}>{agent.isPending ? <Spinner /> : <Sparkles size={14} />}Hiểu & tìm</Button></div>
-          <span className="small muted">Enter gửi · Shift+Enter xuống dòng</span>
+          <div className="row"><Button type="button" className="sm" disabled={agent.isPending || !messages.length} onClick={() => { setMessages([]); setAgentHistory([]) }}>Xóa chat</Button><span className="grow" /><Button type="submit" className="primary" disabled={temporalMode || agent.isPending || !agentInstruction.trim()}>{agent.isPending ? <Spinner /> : <Sparkles size={14} />}Hiểu & tìm</Button></div>
+          <span className="small muted">{temporalMode ? "Chỉnh các bước trong thanh tìm kiếm Temporal." : "Enter gửi · Shift+Enter xuống dòng"}</span>
         </form>
       </aside>}
     </main>
-    <ImageInspector rankItems={items} rankIndex={rankIndex} rankOffset={query.offset} onRank={selectRank} canSubmit={!!session.connected && !!session.evaluation_id && !quickSubmit.isPending} submitting={quickSubmit.isPending} onSubmit={submitImage} submitMessage={submitMessage} id={selected} onClose={() => setSelected(null)} onSelect={setSelected} onSimilar={similar} saved={!!selected && shortlist.includes(selected)} onSave={() => selected && toggleSaved(selected)} />
+    <ImageInspector temporalTarget={query.temporal_target} temporalEvents={query.temporal_events} rankItems={items} rankIndex={rankIndex} rankOffset={query.offset} onRank={selectRank} canSubmit={!!session.connected && !!session.evaluation_id && !quickSubmit.isPending} submitting={quickSubmit.isPending} onSubmit={submitImage} submitMessage={submitMessage} id={selected} onClose={() => setSelected(null)} onSelect={setSelected} onSimilar={similar} saved={!!selected && shortlist.includes(selected)} onSave={() => selected && toggleSaved(selected)} />
     <Dialog.Root open={historyOpen} onOpenChange={setHistoryOpen}>
       <Dialog.Portal>
         <Dialog.Overlay className="dialog-overlay" />
@@ -462,7 +519,7 @@ function ImageSearchWorkbench({ session, onAccount }: { session: DRESSession; on
                 restoreSearch(entry)
                 setHistoryOpen(false)
               }}>
-                {entry.text || entry.reference_id || `${entry.objects.length} điều kiện · ${entry.day ?? 'mọi ngày'} · ${entry.hour_from ?? '…'}–${entry.hour_to ?? '…'}h`}
+                {(entry.search_mode === 'temporal' ? entry.temporal_events?.join(' → ') : entry.text) || entry.reference_id || `${entry.objects.length} điều kiện · ${entry.day ?? 'mọi ngày'} · ${entry.hour_from ?? '…'}–${entry.hour_to ?? '…'}h`}
                 <span className="small muted">
                   {entry.rankings?.[0] ? `BXH · ${entry.rankings[0].total} ảnh` : entry.hints?.length ? `${entry.hints.length} hint` : ''}
                 </span>
@@ -503,7 +560,7 @@ function ImageSearchWorkbench({ session, onAccount }: { session: DRESSession; on
   </div>
 }
 
-function ImageInspector({ rankItems, rankIndex, rankOffset, onRank, canSubmit, submitting, onSubmit, submitMessage, id, onClose, onSelect, onSimilar, saved, onSave }: { rankItems?: ImageHit[]; rankIndex: number; rankOffset: number; onRank: (index: number) => void; canSubmit: boolean; submitting: boolean; onSubmit: (id: string) => void; submitMessage: string; id: string | null; onClose: () => void; onSelect: (id: string) => void; onSimilar: (id: string) => void; saved: boolean; onSave: () => void }) {
+function ImageInspector({ temporalTarget, temporalEvents, rankItems, rankIndex, rankOffset, onRank, canSubmit, submitting, onSubmit, submitMessage, id, onClose, onSelect, onSimilar, saved, onSave }: { temporalTarget?: number; temporalEvents?: string[]; rankItems?: ImageHit[]; rankIndex: number; rankOffset: number; onRank: (index: number) => void; canSubmit: boolean; submitting: boolean; onSubmit: (id: string) => void; submitMessage: string; id: string | null; onClose: () => void; onSelect: (id: string) => void; onSimilar: (id: string) => void; saved: boolean; onSave: () => void }) {
   const detail = useQuery({ queryKey: ['image-detail', id], queryFn: () => imageApi.detail(id!), enabled: !!id })
   const [object, setObject] = useState<DetectedObject | null>(null)
   const [maskOn, setMaskOn] = useState(false)
@@ -513,6 +570,8 @@ function ImageInspector({ rankItems, rankIndex, rankOffset, onRank, canSubmit, s
   const [playIndex, setPlayIndex] = useState(0)
   const [previewOnly, setPreviewOnly] = useState(false)
   const rankPicture = rankItems?.find(hit => hit.imageID === id)
+  const temporalHit = rankItems?.[rankIndex]
+  const temporalPath = temporalHit?.temporalPath
   const hasPreviousRank = rankIndex > 0
   const hasNextRank = rankIndex >= 0 && rankIndex + 1 < (rankItems?.length ?? 0)
   const moveRank = (direction: -1 | 1) => {
@@ -589,6 +648,14 @@ function ImageInspector({ rankItems, rankIndex, rankOffset, onRank, canSubmit, s
       </Button>
       {browseRank && <Button className="sm" aria-label="Kết quả sau" disabled={!hasNextRank} onClick={() => moveRank(1)}><ArrowRight size={16} /></Button>}
     </div>
+    {!!temporalPath?.length && <div className="image-temporal-strip" aria-label="Các frame trong chuỗi">
+      {temporalPath.map((step, i) => <button type="button" key={step.imageID}
+        aria-pressed={id === step.imageID} onClick={() => inspect(step.imageID)}>
+        <img src={step.thumbnailUrl} alt="" />
+        <span>Bước {i + 1}{i === (temporalTarget ?? 1) ? ' · Đích' : ''} · f{step.frame}</span>
+        <span className="small muted">{temporalEvents?.[i]}</span>
+      </button>)}
+    </div>}
     {detail.isPending && !rankPicture && <Spinner />}{detail.isError && <p role="alert">{detail.error.message}</p>}
     {!data && rankPicture && <div className="image-inspector-picture"><img src={rankPicture.imageUrl} alt={rankPicture.imageID} /></div>}
     {data && <>
@@ -619,7 +686,7 @@ function ImageInspector({ rankItems, rankIndex, rankOffset, onRank, canSubmit, s
         {video.isPending && <Spinner />}{video.isError && <p role="alert">{video.error.message}</p>}
         {video.data?.items.map(hit => <button key={hit.imageID} aria-label={`Xem frame ${hit.frame}`} className={hit.imageID === id ? 'active' : ''} onClick={() => inspect(hit.imageID)}><img src={hit.thumbnailUrl} alt={hit.imageID} loading="lazy" /><span>f{hit.frame}</span></button>)}
       </div> : <><div className="image-inspector-body"><div className="image-inspector-picture"><img src={data.imageUrl} alt={data.imageID} />{!previewOnly && object && maskOn && <img className="image-mask-layer" src={`/api/images/mask/${encodeURIComponent(object.instance_id)}`} alt={`Mask ${object.label}`} />}</div><aside className="stack image-inspector-meta" hidden={previewOnly}>
-        <div className="row wrap"><Button className="primary" onClick={() => onSimilar(data.imageID)}><Search size={14} />Tìm tương tự</Button><Button onClick={onSave}><Star size={14} fill={saved ? 'currentColor' : 'none'} />{saved ? 'Đã lưu' : 'Lưu'}</Button><Button disabled={!canSubmit} onClick={() => onSubmit(data.imageID)}>{submitting ? <Spinner /> : <Send size={14} />}Gửi DRES</Button></div>
+        <div className="row wrap"><Button className="primary" onClick={() => onSimilar(data.imageID)}><Search size={14} />Tìm tương tự</Button><Button onClick={onSave}><Star size={14} fill={saved ? 'currentColor' : 'none'} />{saved ? 'Đã lưu' : 'Lưu'}</Button><Button disabled={!canSubmit} onClick={() => onSubmit(temporalPath ? temporalHit.imageID : data.imageID)}>{submitting ? <Spinner /> : <Send size={14} />}{temporalPath ? 'Gửi ảnh đích' : 'Gửi DRES'}</Button></div>
         {submitMessage && <p role="status">{submitMessage}</p>}
         <strong>{data.objects.length} objects</strong>
         <div className="image-object-list">{data.objects.map(obj => <button key={obj.instance_id} className={`image-object-row ${object?.instance_id === obj.instance_id ? 'active' : ''}`} onClick={() => { setObject(obj); setMaskOn(true) }}><strong>{obj.label}</strong><span>{(obj.confidence*100).toFixed(0)}%</span><span>{Object.entries(obj.colors).filter(([, fraction]) => fraction >= .1).map(([name, fraction]) => `${name} ${(fraction*100).toFixed(0)}%`).join(' · ')}</span></button>)}</div>

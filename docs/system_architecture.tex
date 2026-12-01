@@ -1,0 +1,351 @@
+\documentclass[11pt,a4paper,onecolumn]{article}
+\usepackage[final]{acl}
+\usepackage{fontspec}
+\setmainfont{lmroman10-regular.otf}[BoldFont=lmroman10-bold.otf,ItalicFont=lmroman10-italic.otf,BoldItalicFont=lmroman10-bolditalic.otf]
+
+\usepackage{amsmath,booktabs,tabularx,etoolbox}
+
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\tikzset{
+ pipeline/.style={node distance=5mm, font=\sffamily\small},
+ block/.style={draw, rounded corners=2pt, align=center, minimum height=12mm,
+               text width=43mm, inner sep=2mm},
+ shared/.style={block, text width=145mm, fill=black!4, draw=black!55},
+ meta/.style={block, fill=black!4, draw=black!55},
+ visual/.style={block, fill=blue!6, draw=blue!45!black},
+ captionlane/.style={block, fill=teal!8, draw=teal!55!black},
+ flow/.style={-{Latex[length=2mm]}, thick, draw=black!65}
+}
+
+% Giữ style ACL, chuyển trang tiêu đề và thân bài sang một cột.
+\makeatletter
+\AtBeginDocument{%
+  \onecolumn
+  \patchcmd{\maketitle}{\twocolumn[\@maketitle]}{\@maketitle}{}%
+    {\PackageError{architecture}{ACL title patch failed}{Check the pinned ACL style.}}%
+}
+\makeatother
+\title{Castle5000 Image Retrieval System\protect\\
+\large System Architecture and Retrieval Pipelines}
+\author{UIT-Entropy}
+\setlength{\titlebox}{8\baselineskip}
+\begin{document}
+\maketitle
+\raggedbottom
+\section{Architecture Overview}
+
+Hệ thống gồm pipeline ngoại tuyến xây dựng chỉ mục và pipeline trực tuyến truy vấn chỉ mục. React quản lý truy vấn, phiên tìm và giao diện kiểm chứng. FastAPI điều phối bộ lọc, agent và xếp hạng. SQLite chứa catalog; Qdrant chứa vector ảnh và caption. Worker GPU tạo embedding và điểm rerank. Các thành phần liên kết bằng ID frame ổn định, ví dụ \texttt{day1\_Kitchen\_11\_3327}.
+
+Hình~\ref{fig:offline-pipeline} mô tả các artifact và đích lưu trữ. Hình~\ref{fig:online-pipeline} theo dõi cùng ID frame từ bộ lọc đến bảng hạng.
+
+\section{Offline Preprocessing and Indexing}
+\label{sec:offline}
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[pipeline]
+\node[shared] (raw) {Raw frames and source metadata};
+\node[shared, below=of raw] (manifest) {Frame Manifest\\\footnotesize image ID, path, day, source, hour, frame};
+
+\node[visual, below=7mm of manifest] (ienc) {Image Embedding\\\footnotesize one vector per frame\\per image encoder};
+\node[meta, left=4mm of ienc] (detect) {Object Detection\\\& Segmentation\\\footnotesize Grounding DINO $\to$ SAM 2.1\\color fractions from masks};
+\node[captionlane, right=4mm of ienc] (cap) {Caption Generation\\\footnotesize one caption per frame\\person and location cues};
+\node[meta, below=of detect] (parquet) {Metadata Artifacts\\\footnotesize \texttt{images.parquet}\\\texttt{objects.parquet}};
+\node[visual, below=of ienc] (imagepack) {Image Vector Artifacts\\\footnotesize matrices, ordered IDs,\\model fingerprints};
+\node[captionlane, below=of cap] (capenc) {Caption Embedding\\\footnotesize Qwen3 Embedding 4B\\vectors, IDs, fingerprint};
+\node[shared, below=7mm of imagepack] (validate) {Index Build and Validation\\\footnotesize check ID alignment, vector shape, normalization and model fingerprint};
+\node[meta, below=7mm of validate.south -| parquet] (sqlite) {SQLite Catalog\\\footnotesize \texttt{images}: point ID and metadata\\\texttt{objects}: instance metadata};
+\node[visual, below=7mm of validate.south -| imagepack] (qimage) {Qdrant: Image Index\\\footnotesize integer point ID\\named vectors per encoder};
+\node[captionlane, below=7mm of validate.south -| capenc] (qcap) {Qdrant: Caption Index\\\footnotesize caption vector\\image ID and caption payload};
+\draw[flow] (raw) -- (manifest);
+\draw[flow] (manifest.south) -- (ienc.north);
+\draw[flow] (manifest.south -| detect) -- (detect.north);
+\draw[flow] (manifest.south -| cap) -- (cap.north);
+\draw[flow] (detect) -- (parquet);
+\draw[flow] (ienc) -- (imagepack);
+\draw[flow] (cap) -- (capenc);
+\foreach \src/\dst in {parquet/sqlite,imagepack/qimage,capenc/qcap}{
+  \draw[flow] (\src.south) -- (\src.south |- validate.north);
+  \draw[flow] (\dst.north |- validate.south) -- (\dst.north);
+}
+\node[shared, below=7mm of qimage] (files) {File Storage\\\footnotesize original frames, mask PNG files and caption JSON retained by image ID};
+\draw[flow,dashed] (sqlite.south) -- (sqlite.south |- files.north);
+\draw[flow,dashed] (qcap.south) -- (qcap.south |- files.north);
+\end{tikzpicture}
+\caption{Offline indexing pipeline. SQLite stores metadata for filtering and inspection. Qdrant stores the vectors used for retrieval. Media and mask files remain on disk. Dashed links indicate lookup by image ID or stored path.}
+\label{fig:offline-pipeline}
+\end{figure}
+
+
+
+\paragraph{1. Chuẩn hóa đầu vào.}
+Đọc danh sách ảnh và metadata nguồn, tạo một hàng cho mỗi ID gồm đường dẫn ảnh, ngày, nguồn, giờ và chỉ số frame. Thứ tự ID được lưu cùng các artifact vector để mỗi hàng truy hồi về đúng ảnh. Bộ ba ngày, nguồn và giờ cũng tạo nhóm để duyệt chuỗi frame trong giao diện.
+
+\paragraph{2. Trích object, mask và màu.}
+Grounding DINO nhận bộ nhãn cấu hình và trả các hộp phát hiện. SAM 2.1 dùng các hộp làm đầu vào để tạo mask theo từng instance. Phân bố màu được tính trên pixel bên trong mask. Pipeline lưu nhãn, confidence, hộp, chất lượng mask, diện tích và phân bố màu vào artifact object, cùng đường dẫn tới mask PNG. Ở bước truy vấn, hệ thống có thể đếm các instance cùng nhãn thỏa ngưỡng tỷ lệ màu. Các số đếm từ metadata gốc là một nguồn lọc riêng.
+
+\paragraph{3. Sinh caption theo từng người.}
+Mỗi ảnh nhận một caption có các cụm mô tả theo người. Prompt cố định các vùng camera, ưu tiên vị trí, trang phục, hành động, vật cầm và phụ kiện. Mô tả vùng và mốc theo người giúp bước đối chiếu ngữ nghĩa gắn đặc điểm với cùng chủ thể. Cấu trúc prompt được trình bày ở phần dưới.
+
+\paragraph{4. Tạo embedding và kiểm tra tương thích.}
+Mỗi encoder ảnh tạo một vector cho mỗi frame. Đường chạy Hybrid dùng Qwen3-VL Embedding 2B cho nhánh ảnh. Qwen3 Embedding 4B đọc caption để tạo vector văn bản. Từng gói vector đi cùng danh sách ID và fingerprint model. Trước khi nhập chỉ mục, kiểm tra nguồn, thứ tự ID, kích thước và chuẩn vector theo nhánh. Điều này giữ đúng liên kết frame và đảm bảo encoder lúc tìm dùng cùng không gian vector với nhánh truy hồi.
+
+\paragraph{5. Xuất artifact phục vụ tìm kiếm.}
+\texttt{images.parquet}, \texttt{objects.parquet} và mask lưu đầu ra tiền xử lý. Công cụ dựng chỉ mục nhập metadata vào catalog SQLite và lưu vector ảnh theo encoder trong Qdrant. Caption có collection Qdrant riêng và nối với ảnh theo ID. Khi nạp caption, hệ thống còn xây các khối mô tả theo người và thống kê tần suất cụm từ để tính độ phủ bằng chứng. Kết quả tiền xử lý được tái dùng qua các lượt tìm.
+
+
+\subsection{Camera-aware Captioning Prompt}
+Prompt caption yêu cầu một đoạn văn xuôi tiếng Việt. Model nhìn toàn khung rồi xét lần lượt từng người theo thứ tự: vùng đứng và mốc cố định, quần áo, hành động và hướng quay, vật tương tác, phụ kiện. Một khối người có thể biểu diễn bằng
+\[
+ b=(\text{vùng},\text{mốc},\text{trang phục},\text{hành động},
+           \text{vật cầm},\text{phụ kiện},\text{hướng}).
+\]
+Đây là cấu trúc của chỉ dẫn. Kho dữ liệu lưu caption chung, trong đó mỗi người được mô tả bằng các câu liền nhau. Các vùng gồm khu nấu sát dãy tủ, đảo bếp/bồn rửa, tủ lạnh và phòng khách quanh sofa. Model xác định vị trí bằng chỗ đứng trên sàn. Khi chân khuất, dùng hướng thân và mốc cố định. Người ở lối phía dãy bếp có thể gần đầu xa đảo nhưng vẫn thuộc khu nấu. Nếu ở ranh giới, mô tả lối đi theo hai mốc kẹp hai bên.
+
+Trước khi chuyển người, model kiểm tra đầu, cổ tay và hai bàn tay để ghi camera trán, mũ, kính hoặc vật cầm khi thấy rõ. Nếu màu hoặc loại đồ bị che, bỏ thuộc tính đó. Chẳng hạn, thấy tay dưới vòi cho biết vị trí tay. Cụm \emph{đang rửa chén} cần thêm bằng chứng về hành động hoặc vật đang được rửa. Vị trí cụ thể như \emph{sát bồn rửa} cũng giúp bộ truy hồi nhận ra mốc tốt hơn cụm \emph{gần đó}.
+
+\section{Online Retrieval Pipeline}
+\label{sec:online}
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[pipeline]
+\node[shared] (input) {Manual Search or Agent Query Patch\\\footnotesize description, hints, filters, retrieval mode};
+\node[shared, below=of input] (prep) {Candidate Filtering and Query Decomposition\\\footnotesize SQLite catalog $\to$ eligible frame IDs; combined query + subqueries};
+
+\node[captionlane, below=7mm of prep] (txt) {Caption Branch\\\footnotesize Qwen3 Embedding 4B\\Qdrant caption vectors};
+\node[visual, left=4mm of txt] (img) {Image Branch\\\footnotesize Qwen3-VL Embedding 2B\\Qdrant image vectors};
+\node[captionlane, right=4mm of txt] (ev) {Evidence Coverage\\\footnotesize caption blocks by person\\apparel, action, location};
+\node[visual, below=of img] (ri) {Image Ranking\\\footnotesize combined, mean and minimum subquery scores};
+\node[captionlane, below=of txt] (rc) {Caption Ranking\\\footnotesize combined and subquery scores + evidence bonus};
+\node[captionlane, below=of ev] (re) {Coverage Ranking\\\footnotesize extra list for text-only Hybrid with positive coverage};
+\node[shared, below=7mm of rc] (rrf) {Weighted Reciprocal Rank Fusion\\\footnotesize join by frame ID; sum $w_j/(60+r_j)$ across ranked lists};
+\node[shared, below=of rrf] (out) {Optional Qwen 2B Rerank $\to$ Pagination $\to$ Result Grid\\\footnotesize rerank only the first $K_r$ candidates};
+\draw[flow] (input) -- (prep);
+\foreach \src/\dst in {img/ri,txt/rc,ev/re}{
+  \draw[flow] (\src.north |- prep.south) -- (\src.north);
+  \draw[flow] (\src) -- (\dst);
+  \draw[flow] (\dst.south) -- (\dst.south |- rrf.north);
+}
+\draw[flow,dashed] (ev.south west) -- (rc.north east);
+\draw[flow] (rrf) -- (out);
+\end{tikzpicture}
+\caption{Online Hybrid retrieval. The image and caption branches run concurrently over eligible frames. Caption evidence adjusts caption scoring and can supply a third ranked list. Fusion consumes ranks and returns a single list of frame IDs.}
+\label{fig:online-pipeline}
+\end{figure}
+
+
+\begin{enumerate}
+\item \textbf{Tạo request.} Tìm thủ công gửi trực tiếp mô tả, các hint, mode và bộ lọc. Đường agent chuyển lệnh thành bản vá đã xác thực rồi gọi cùng API tìm kiếm. Mỗi hint được áp dụng tạo một lượt truy vấn và một bảng hạng mới.
+\item \textbf{Khoanh ứng viên.} Backend đọc catalog và áp dụng điều kiện cấu trúc như ngày, giờ, nhãn, màu, số lượng hoặc shortlist. Mỗi ảnh còn lại giữ nguyên ID để ghép điểm từ nhiều nhánh.
+\item \textbf{Chuẩn hóa truy vấn và tính điểm.} Tạo bản mô tả ghép và các tiểu truy vấn. Trong Hybrid, nhánh ảnh và caption chạy song song. Mỗi nhánh chấm độ khớp toàn cảnh và từng hint; nhánh caption còn dùng đối chiếu theo khối người. Các hint đều được chấm trên cùng frame.
+\item \textbf{Tổng hợp và trả trang kết quả.} Hybrid hợp nhất danh sách bằng RRF có trọng số, rồi tùy chọn chạy reranker 2B trên $K_r$ ảnh đầu. Backend áp dụng phân trang, trả ID và metadata hiển thị; grid nhận Top $K$ theo cấu hình.
+\item \textbf{Kiểm chứng và lặp lại.} Người dùng có thể mở ảnh, so theo hạng hoặc kiểm tra chuỗi frame. Hint bổ sung, đính chính hoặc phản hồi ảnh quay về bước tạo request. Khi đủ bằng chứng, người dùng nộp ID frame hoặc văn bản QA.
+\end{enumerate}
+
+
+\subsection{Query Planning and Tool Execution}
+
+Đặt $s_t=(q_t,H_t,F_t,M_t,R_t,K_t)$ là mô tả chính, danh sách hint, bộ lọc, chế độ tìm, cấu hình rerank và kích thước trang. Frontend gửi ý định $u_t$ và snapshot $s_t$ đến \path{/api/images/agent/parse}. Backend thử quy tắc trên toàn bộ mệnh đề. Lệnh như \emph{đúng 2 người} hoặc \emph{từ 8h đến 10h} đi qua nhánh cục bộ. Yêu cầu phức tạp kiểm tra cache trước khi gọi Claude Code hoặc Codex CLI theo cấu hình.
+
+\paragraph{Đóng gói prompt.}
+Một lượt gọi model gồm ba phần:
+\begin{enumerate}
+\item \textbf{Chỉ dẫn hệ thống.} Lập kế hoạch cho đúng một lần tìm. Cảnh mới thay mô tả, xóa hint cũ và thay điều kiện object xung đột. Với hint mới, nối vào danh sách. Với đính chính, sửa trường chứa dấu hiệu sai. Giữ điều kiện ngoài phạm vi yêu cầu. Mode giữ theo giao diện trừ khi người dùng yêu cầu đổi.
+\item \textbf{Dữ liệu của lượt.} JSON gửi lệnh mới, các trường hiện hành liên quan đến tìm kiếm, danh sách ngày và nguồn hợp lệ. Trạng thái có cấu trúc thay cho việc phát lại chat. Ảnh, thông tin nộp bài và cấu hình GPU nằm ngoài payload planner.
+\item \textbf{Schema đầu ra.} JSON gồm \texttt{edits}, \texttt{clarification}, \texttt{warnings}. Mỗi edit có tên trường và giá trị mới. Các trường gồm mô tả, hint, ngày, nguồn, khoảng giờ, object và mode. Điều kiện object chứa nhãn, màu, cận đếm và nguồn đếm. Danh mục nhãn và màu đến từ catalog.
+\end{enumerate}
+
+\paragraph{Paraphrase và chọn biểu diễn.}
+Planner viết mô tả ngữ nghĩa bằng tiếng Anh ngắn gọn. Mỗi người giữ riêng áo, hành động, vật cầm, phụ kiện, vị trí và hướng. Giữ phủ định, số lượng và độ chắc chắn. Quan hệ không gian hoặc thứ tự sự kiện đi vào mô tả. Với QA, model trích dấu hiệu thị giác để tìm ảnh hoặc hỏi lại nếu thiếu dấu hiệu. Điều kiện đếm rõ có biểu diễn riêng. Ví dụ, \emph{đúng hai}, \emph{ít nhất hai} và \emph{dưới hai} lần lượt cho $(n_{\min},n_{\max})=(2,2),(2,\infty),(0,1)$.
+
+\paragraph{Kiểm tra kế hoạch.}
+Host hợp nhất $s'_t=\operatorname{validate}(s_t\oplus\Delta_t)$, kiểm tra trường trùng, kiểu, khoảng giờ, nhãn catalog và tính tương thích của request. Bản vá hợp lệ đưa offset về 0. Frontend so snapshot trước khi chạy tool. Planner sinh bản vá và ứng dụng thực thi công cụ. Quyết định nộp do người dùng thực hiện.
+
+\smallskip
+\noindent\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+\textbf{Trạng thái} & \textbf{Chuyển tiếp} \\
+\midrule
+\texttt{ready} & Frontend gọi \texttt{search\_images} qua \path{/api/images/search} với $s'_t$. \\
+\texttt{clarify} & Hiện câu hỏi tiếng Việt và giữ truy vấn $s_t$. \\
+Lỗi planner & Hiện lỗi và giữ truy vấn hiện hành. \\
+Snapshot thay đổi & Bỏ kế hoạch cũ và yêu cầu chạy lại trên truy vấn mới. \\
+Duyệt kết quả & Kiểm tra ảnh hoặc bổ sung hint để mở lượt tiếp theo. \\
+\bottomrule
+\end{tabularx}
+
+\paragraph{Ví dụ.}
+Truy vấn hiện tại tìm người sơ mi xanh đeo camera trán ở bồn rửa. Người dùng bổ sung khăn cam vắt trên vòi. Ví dụ payload gửi vào model, với danh sách ngày và nguồn trích từ catalog:
+\begin{verbatim}
+{
+  "instruction": "Them hint khan cam vat tren voi",
+  "current": {
+    "text": "Man in a blue shirt washes hands at the sink.",
+    "search_mode": "hybrid"
+  },
+  "days": ["day1"],
+  "sources": ["Kitchen"]
+}
+\end{verbatim}
+
+
+Nếu $H_t$ đang rỗng, ví dụ đầu ra theo schema là
+\begin{verbatim}
+{
+  "edits": [{"field":"hints","value":[
+    "An orange towel hangs over the island faucet."
+  ]}],
+  "clarification":"",
+  "warnings":[]
+}
+\end{verbatim}
+Nếu đã có hint về người đội mũ đen ngồi sofa, mảng trả về giữ hint đó. Lượt sau, khi người dùng đính chính sơ mi thành xám, planner sửa mô tả người rửa tay và giữ dấu hiệu về sofa và khăn.
+
+\subsection{Hybrid Ranking and Fusion}
+
+\paragraph{1. Lọc ứng viên.}
+Tập $C(F)\subseteq\mathcal D$ thỏa ngày, nguồn, khoảng giờ và các điều kiện object. Các điều kiện object kết hợp bằng AND. Detection hỗ trợ lọc theo màu và số lượng. Metadata gốc cung cấp số lượng khi được chọn rõ. Các khoảng giờ suy ra từ một số mẫu mô tả buổi trong ngày được giữ làm tín hiệu mềm. Bộ chuẩn hóa cũng nhận diện một số câu hỏi QA ở cuối để lấy phần mô tả thị giác.
+
+\paragraph{2. Chấm toàn cảnh và từng hint.}
+Từ $q$ và $H$, hệ thống tạo truy vấn ghép và tối đa chín phần khác nhau. Quy tắc tách ưu tiên mốc đổi người hoặc chuyển sang dấu hiệu toàn cảnh. Từng phần đều chấm cùng ảnh $x\in C(F)$. Gọi $c_0(x)$ là cosine của truy vấn ghép với caption và $c_i(x)$ là cosine của phần $i$. Khi có nhiều truy vấn phân biệt, nhánh caption tính
+\[
+ S_{\rm cap}(x)=0.55c_0(x)+0.15\,\operatorname{mean}_i c_i(x)
+            +0.30\,\min_i c_i(x)+0.10E(x).
+\]
+$E(x)$ là độ phủ bằng chứng ở bước 3. Hạng tử nhỏ nhất hạn chế ảnh khớp mạnh với một hint nhưng khớp yếu với hint khác. Khi chỉ có một truy vấn phân biệt, điểm là $c_0+0.10E$. Nhánh ảnh dùng cosine với vector ảnh, với trọng số $0.60$, $0.25$, $0.15$ tương ứng cho truy vấn ghép, trung bình và nhỏ nhất khi có nhiều phần.
+
+\paragraph{Ví dụ tính điểm hai dấu hiệu.}
+Giả sử hai ảnh có cùng điểm ghép $0{,}75$ và độ phủ $E=0$. Ảnh A khớp hai hint lần lượt $0{,}90$ và $0{,}20$; ảnh B khớp $0{,}65$ và $0{,}60$. Công thức caption cho A $0{,}555$ và B $0{,}68625$. Ảnh B đứng trước vì bằng chứng cân bằng hơn giữa hai hint. Đây là ví dụ minh họa công thức.
+
+\paragraph{3. Đối chiếu đúng người.}
+Caption được tách thành các khối $B_j$ theo mẫu giới thiệu người mới. Các câu nối tiếp có thể ở chung khối. Bộ trích cụm chuẩn hóa biến thể như \emph{bấm điện thoại} thành \emph{xem điện thoại}, rồi sinh nhãn vị trí và cụm hai hoặc ba từ. Với $N$ caption và $\operatorname{df}(p)$ ảnh chứa cụm $p$, trọng số cơ bản là
+\[
+ w(p)=\log(1+N/\operatorname{df}(p)).
+\]
+Cụm vị trí, vật cầm và họa tiết sọc có trọng số gấp ba trong chữ ký truy vấn. Với tập cụm $P_i$ của phần $i$, điểm nền của khối $B_j$ là
+\[
+ b_{ij}=\frac{\sum_{p\in P_i\cap B_j}w_i(p)}
+                   {\sum_{p\in P_i}w_i(p)}.
+\]
+Khi chữ ký có đủ áo, hành động và vị trí, khớp cả ba trong cùng khối biến điểm thành $0.82b_{ij}+0.18$. Khối có nhãn vị trí nhưng thiếu vị trí cần tìm nhận $0.80b_{ij}$. Ví dụ, caption có người áo xanh cạnh tủ lạnh và người áo xám rửa tay ở đảo sẽ thiếu một khối đồng thời chứa áo xanh, rửa tay và vị trí đảo.
+
+Với hai phần được nhận diện là hai người riêng, hệ thống chọn hai khối khác nhau để tối đa hóa $0.50\min(a,b)+0.25(a+b)$, với $a,b$ là điểm hai khối. Phần chưa gán có thể nhận điểm 0. Ở trường hợp tổng quát, mỗi phần lấy điểm khối tốt nhất, sau đó lấy trung bình giữa điểm phần yếu nhất và trung bình mọi phần. Dấu hiệu toàn cảnh như khăn vắt trên vòi được so với tập cụm của cả frame. Khi có cả hai loại, $E$ dùng $80\%$ theo người và $20\%$ toàn cảnh. Điều kiện một người trong bếp nhận phạt mềm nếu caption nhận diện nhiều hơn một người trong khu bếp.
+
+\paragraph{4. Hợp nhất hạng và rerank.}
+Nhánh Qwen3-VL Embedding 2B cho ảnh và Qwen3 Embedding 4B cho caption chạy song song. Độ sâu mục tiêu là giá trị lớn nhất giữa 120, offset cộng Top $K$ và $K_r$. Với $r_j(x)$ là hạng từ 1 của ảnh $x$ trong danh sách $L_j$, RRF \citep{cormack2009rrf} tính
+\[
+ S_{\rm RRF}(x)=\sum_{j:x\in L_j}\frac{w_j}{60+r_j(x)}.
+\]
+Hybrid văn bản dùng trọng số caption $2$, ảnh $0{,}65$ và độ phủ $3$ nếu có danh sách độ phủ. Hybrid có ảnh query hoặc feedback dùng caption $1{,}25$ và ảnh $1$. Khoảng buổi phù hợp nhân điểm Hybrid văn bản với $1{,}15$. Khi bật reranker 2B, chỉ $K_r$ ảnh đầu được sắp lại. Top $K$ hiển thị và $K_r$ do người dùng chỉnh riêng.
+
+\paragraph{5. Phản hồi bằng ảnh.}
+Trong mỗi không gian embedding ảnh, hệ thống chuẩn hóa tổng vector query và ảnh tham chiếu, cộng $0{,}75$ lần trung bình vector ảnh được thích, rồi trừ $0{,}35$ lần trung bình vector ảnh bị loại. Vector kết quả được chuẩn hóa trước khi tìm lại. Người dùng có thể cập nhật phản hồi ngay trên grid.
+
+\section{Hint-driven Search State}
+\label{sec:hint-loop}
+
+\paragraph{Một hint được chấp nhận tạo một phiên bản truy vấn.}
+Phân biệt trạng thái thực thi của planner (\texttt{ready}, \texttt{clarify}, lỗi) và trạng thái tìm của câu ở lượt $t$. Gọi
+\[
+ S_t=(Q_t,s_t,L_t^{[0]},L_t^{[1]},\ldots),
+\]
+trong đó $Q_t$ là tên phiên câu, $s_t$ là request đã áp dụng, còn $L_t^{[j]}$ là snapshot kết quả trang $j$ khi đã tải. Đây là cách diễn giải mỗi mục lịch sử trong phiên. Với hint mới đã xác thực, $H_{t+1}=H_t\mathbin{\Vert}[h]$ sau khi loại mục trùng. Với đính chính, thay dấu hiệu liên quan ở $q$ hoặc $H$, ví dụ sửa màu áo xanh thành xám. Sau đó thực thi
+\[
+ s_{t+1}=\operatorname{apply}(s_t,\Delta_t),\qquad
+ L_{t+1}=\operatorname{retrieve}(\mathcal D,s_{t+1}).
+\]
+Lượt tìm mới xét catalog theo bộ lọc hiện hành. Frame từng đứng ngoài Top $K$ có thể quay lại khi có bằng chứng mới. Kết quả cũ vẫn mở lại được qua phiên câu nếu đã lưu snapshot. Làm rõ, lỗi planner hoặc snapshot đã đổi dừng trước bước áp dụng. Một lỗi truy hồi sau khi áp dụng có thể để lại request mới chưa có snapshot. Cảnh mới nên mở phiên mới để phân biệt đích và lịch sử.
+
+\paragraph{Một ảnh, nhiều dấu hiệu.}
+Điểm thấp nhất theo hint và độ phủ theo khối người giải quyết hai lỗi khác nhau. Điểm thấp nhất giảm ưu tiên ảnh chỉ thỏa một phần mô tả. Độ phủ theo khối giảm ưu tiên ảnh có đúng màu áo, hành động và vị trí nhưng trải trên nhiều người. Ví dụ, sau khi tìm người áo xám rửa tay ở đảo, hint người đội mũ đen ngồi sofa được kiểm tra trên cùng frame. Khi hai mô tả được nhận ra là hai người, phép gán hai khối khác nhau giúp giữ đúng vai của mỗi người. Khăn cam trên vòi được xét như bằng chứng của toàn cảnh. Các pha này thay đổi điểm từng frame trước bước hợp nhất RRF.
+
+\paragraph{Đề xuất gợi ý phân biệt cho lượt kế tiếp.}
+Có thể mở rộng UI bằng một bước đề xuất câu hỏi sau khi có $L_t$. Đây là thiết kế đề xuất. Hiện tại agent xử lý hint do người dùng cung cấp và hỏi lại khi yêu cầu mơ hồ. Planner hiện hành nhận truy vấn và catalog, nên bước gợi ý cần thêm bằng chứng của một nhóm ứng viên từ kết quả tìm.
+
+\begin{enumerate}
+\item Lấy $m$ ảnh đầu, giới hạn các frame gần như lặp của cùng một đoạn để tránh một cảnh chi phối. Trích thuộc tính đối chiếu được, chẳng hạn vùng đứng, vật cầm, phụ kiện và hướng người. Gắn thuộc tính với vai đã có trong $s_t$ khi xác định được.
+\item Với mỗi câu hỏi ứng viên $a$, chia ảnh thành ba nhóm theo caption hoặc metadata: có bằng chứng $Y_a$, có bằng chứng ngược $N_a$, và chưa rõ $U_a$. Caption bỏ sót thuộc tính dẫn tới trạng thái chưa rõ. Loại câu hỏi đã được trả lời trong $q$ hoặc $H_t$.
+\item Xếp câu hỏi bằng điểm phân biệt
+\[
+ G(a)=\frac{|Y_a|+|N_a|}{m}
+       \frac{4|Y_a|\,|N_a|}{(|Y_a|+|N_a|)^2}.
+\]
+Đặt $G(a)=0$ khi không có ảnh nào xác định được. Thừa số đầu ưu tiên dấu hiệu có bằng chứng; thừa số sau ưu tiên dấu hiệu chia hai nhóm rõ và cân bằng. Ví dụ, với tám ảnh, một dấu hiệu có $3$ ảnh xác nhận, $3$ ảnh có bằng chứng ngược và $2$ ảnh chưa rõ đạt $0{,}75$. Dấu hiệu chỉ xác định được ở hai ảnh đạt tối đa $0{,}25$.
+\item Model nhận bản tóm tắt $s_t$ và một số lựa chọn có điểm cao, mỗi lựa chọn kèm vai, vùng và nhóm bằng chứng. Chỉ dẫn yêu cầu trả một câu ngắn, trung lập, dễ quan sát và có thể trả lời từ đề hoặc hint tiếp theo. Ví dụ, \emph{Người ở sofa có đội mũ đen không?} Nếu mọi dấu hiệu đều yếu, giữ trạng thái chờ hint.
+\end{enumerate}
+
+Câu gợi ý là một lựa chọn để xác minh. Chỉ thông tin người dùng xác nhận mới được đưa vào $s_{t+1}$. Một câu trả lời phủ định cần được giữ trong điều kiện phù hợp hoặc mô tả ngữ nghĩa, tùy catalog có biểu diễn được thuộc tính đó hay không.
+
+\section{Temporal Search}
+\label{sec:temporal}
+
+Temporal là chế độ truy hồi theo thứ tự sự kiện. Request gồm $m$ mô tả ($2\leq m\leq5$), bước đích $k$, khoảng nhảy tối đa $G$ và bộ lọc ảnh đích. Ví dụ, bước 1 là \emph{người áo xám cầm ấm trà}, bước 2 là \emph{hai người đối diện, một người rửa chén}. Chọn bước 2 nếu cần nộp frame rửa chén. Các hint trong Hybrid mô tả cùng một frame. Các bước trong Temporal mô tả những frame khác nhau theo thứ tự.
+
+\begin{center}
+\fbox{\begin{minipage}{0.91\linewidth}
+\textbf{Temporal Retrieval}\\
+Ordered events $\rightarrow$ Qwen 4B caption scores per event and frame\\
+SQLite target filters $\rightarrow$ eligible target IDs and their frame groups\\
+Event scores + frame order $\rightarrow$ bidirectional DP $\rightarrow$
+ranked target frames with evidence paths
+\end{minipage}}
+\end{center}
+
+\paragraph{Scoring and constraints.}
+Encoder gom các mô tả chưa có cache vào một batch. Với sự kiện $t$ và frame ở vị trí $i$, $s_t(i)$ là điểm cosine với caption cộng $0.10$ lần độ phủ bằng chứng. Catalog gom frame theo ngày, nguồn và giờ, rồi sắp theo chỉ số frame. Các bước có vị trí tăng nghiêm ngặt trong cùng nhóm. $G$ giới hạn số vị trí trong danh sách frame đã lưu giữa hai bước liên tiếp. Khi $G=0$, bỏ giới hạn khoảng nhảy trong nhóm. Bộ lọc áp dụng cho vị trí đích $i_k$. Frame bằng chứng trước và sau vẫn có thể nằm ngoài bộ lọc ảnh đích.
+
+\paragraph{Dynamic programming and backtracking.}
+Trong một nhóm có $n$ frame, đặt $L_1(i)=s_1(i)$ và $R_m(i)=s_m(i)$. Hai lượt quét suy ra điểm tối ưu tới và từ mỗi vị trí của bước đích:
+\[
+\begin{aligned}
+ L_t(i)&=s_t(i)+\max_{j<i,\ i-j\leq G}L_{t-1}(j),\\
+ R_t(i)&=s_t(i)+\max_{j>i,\ j-i\leq G}R_{t+1}(j),\\
+ S_k(i)&=\bigl(L_k(i)+R_k(i)-s_k(i)\bigr)/m.
+\end{aligned}
+\]
+Với $G=0$ lấy mọi chỉ số đúng hướng. Tập chuyển tiếp rỗng nhận điểm $-\infty$. Hai điểm tại bước đích đều chứa $s_k(i)$ nên trừ một lần trước khi lấy trung bình. Deque đơn điệu duy trì cực đại cửa sổ, cho độ phức tạp $O(mn)$ mỗi nhóm, kể cả lần theo con trỏ để dựng chuỗi qua từng vị trí đích. API sắp xếp các ảnh đích hợp lệ theo $S_k$, phân trang và trả thêm ID, chỉ số và thumbnail của từng frame bằng chứng.
+
+\paragraph{Interaction.}
+Trong thanh tìm kiếm, người dùng chọn Temporal, nhập hoặc đổi thứ tự các bước, chọn ảnh đích và khoảng nhảy. Grid hiển thị ảnh đích. Inspector mở từng thumbnail bằng chứng trong chuỗi và cho phép kiểm tra tiếp bằng các nút duyệt frame hoặc clip. Nút \emph{Gửi ảnh đích} dùng ID ảnh đích ngay cả khi inspector đang hiển thị một bước bằng chứng. Các bước được chỉnh trực tiếp trên form Temporal. Worker caption Qwen 4B cần kết nối để chạy truy vấn thực.
+
+\section{Search Interface and Visual Verification}
+
+\smallskip
+\noindent\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+\textbf{Nhu cầu} & \textbf{Thao tác và lợi ích} \\
+\midrule
+Thêm dấu hiệu &
+\texttt{Ctrl+G} mở agent và giữ chat khi thu gọn. \texttt{Ctrl+S} mở tìm thủ công để sửa từng hint, lọc, đổi mode, Top $K$ hoặc $K_r$. Hai giao diện dùng chung trạng thái truy vấn. \\
+Quét và so ảnh &
+Grid chỉnh từ ba đến tám cột. Shortlist giữ ảnh cần đối chiếu. Like/dislike cập nhật vector truy vấn ngay trên tile. Preview dành cho quét nhanh. Chế độ chi tiết hiển thị metadata, object và mask. \\
+Đổi trục duyệt &
+\texttt{A}/\texttt{D} chuyển theo hạng. Nút đổi chế độ gán mũi tên trái/phải cho hạng hoặc frame kề. Grid tất cả frame mở video hiện tại. Clip mô phỏng 4 ảnh/giây có thanh tua và nút nhảy 10 frame hai chiều. \\
+So các giả thuyết &
+Phiên đặt tên theo câu lưu từng lượt tìm và snapshot thứ hạng khi có. Có thể mở lại truy vấn cũ để so trước và sau khi thêm hint hoặc đổi mode. \\
+Nộp kết quả &
+Sau khi kết nối DRES và có evaluation, nút gửi trên tile nộp frame. Ô nộp frame nhận ID. Ô QA nhận văn bản do người dùng điền. Giao diện hiển thị trạng thái gửi. \\
+\bottomrule
+\end{tabularx}
+
+\paragraph{Ghép chuỗi ảnh để phát clip.}
+Với ảnh đang mở $x$, lấy nhóm $g(x)=(\text{ngày},\text{nguồn},\text{giờ})$. API trả các frame của nhóm theo thứ tự chỉ số frame, tạo chuỗi $V_g=(x_0,\ldots,x_{n-1})$. Grid \emph{Tất cả frame}, nút frame kề và clip dùng cùng chuỗi này, nên có thể chuyển từ xem nhanh sang mở đúng frame cần kiểm tra.
+
+Khi bật clip, đặt con trỏ $i$ vào vị trí ảnh đang mở. Trình duyệt hiển thị $V_g[i]$, thử nạp frame kế và tiến con trỏ với nhịp mục tiêu khoảng $250$ ms mỗi frame. Tốc độ thực còn phụ thuộc tải ảnh. Thanh tua đặt trực tiếp $i$; nút lùi và tiến cập nhật $i\leftarrow\min(n-1,\max(0,i\pm 10))$. Kích thước hiển thị bị chặn để giữ tỷ lệ và hạn chế ảnh vỡ khi xem clip. Clip được ghép để phát ngay từ chuỗi ảnh trên giao diện. Nhịp 4 fps là tốc độ duyệt, còn thứ tự frame là bằng chứng trình tự.
+
+Khi đề có dấu hiệu \emph{ngay trước ảnh này có người cầm ấm trà}, mở ứng viên từ bảng hạng, chuyển sang clip hoặc frame kề để xem hành động xuất hiện ở đâu, rồi dừng ở đúng frame đích. Với QA tích lũy, xem theo từng nhóm giờ, ghi ID đầu và cuối của mỗi lần quan sát được, rồi gộp các frame cùng sự kiện trước khi đếm.
+
+\section{Deployment and Limitations}
+
+React và FastAPI chạy ở máy người dùng. Worker ảnh có thể chạy local hoặc qua HTTP tới Kaggle. Worker caption Qwen 4B nhận một request cho các câu chưa có trong cache. SigLIP2 phục vụ chế độ nhanh và ensemble sử dụng các encoder ảnh đã chọn. Planner chọn Claude Code hoặc Codex CLI bằng \texttt{QUERY\_AGENT\_PROVIDER}. Chọn model qua \texttt{CLAUDE\_QUERY\_MODEL} hoặc \texttt{CODEX\_QUERY\_MODEL}. Hai provider dùng chung prompt, schema và bộ xác thực bản vá. Mỗi lượt chạy ở thư mục tạm với các công cụ thao tác bị tắt. Lỗi Hybrid được báo theo nhánh để người dùng biết worker cần kiểm tra.
+
+Đối chiếu theo người phụ thuộc vào độ đầy đủ của caption và khả năng tách đúng chủ thể. Bộ trích cụm hiện thiên về tiếng Việt, trong khi planner tạo mô tả tiếng Anh. Vì vậy hai đường nhập có thể nhận độ phủ khác nhau dù cùng ý. Với QA tích lũy, người dùng kiểm chứng sự kiện qua chuỗi frame.
+
+\begin{thebibliography}{1}
+\bibitem[Cormack et~al.(2009)Cormack, Clarke, and Büttcher]{cormack2009rrf}
+Gordon~V. Cormack, Charles~L.~A. Clarke, and Stefan Büttcher. 2009.
+\newblock Reciprocal rank fusion outperforms Condorcet and individual rank learning methods.
+\newblock In \emph{Proceedings of SIGIR}, pages 758--759.
+\newblock \url{https://doi.org/10.1145/1571941.1572114}.
+\end{thebibliography}
+\end{document}
