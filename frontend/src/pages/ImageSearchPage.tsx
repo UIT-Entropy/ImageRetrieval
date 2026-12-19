@@ -32,6 +32,17 @@ function saved<T>(key: string, fallback: T): T {
   try { return JSON.parse(localStorage.getItem(key) ?? 'null') as T ?? fallback } catch { return fallback }
 }
 const hour = (h: number) => `${String(h).padStart(2, '0')}h`
+// Accepts a full ID, or just "hour_frame" when the data has a single day and source.
+function resolveImageId(value: string, days: string[] = [], sources: string[] = []) {
+  const text = value.trim().replace(/\.(jpe?g|png|webp)$/i, '')
+  const short = /^(\d{1,2})[\s_:-]+(\d+)$/.exec(text)
+  if (short && days.length === 1 && sources.length === 1)
+    return `${days[0]}_${sources[0]}_${short[1].padStart(2, '0')}_${short[2]}`
+  const full = /^([a-z0-9]+)_([a-z0-9]+)_(\d{1,2})_(\d+)$/i.exec(text)
+  if (!full) return text
+  const known = (list: string[], part: string) => list.find(item => item.toLowerCase() === part.toLowerCase()) ?? part
+  return `${known(days, full[1])}_${known(sources, full[2])}_${full[3].padStart(2, '0')}_${full[4]}`
+}
 const countOperator = (f: ImageObjectFilter) => f.max_count == null ? 'gte' : f.min_count === f.max_count ? 'eq' : f.min_count === 0 ? 'lte' : 'range'
 
 export function ImageSearchPage() {
@@ -87,10 +98,20 @@ function ImageSearchWorkbench({ session, onAccount }: { session: DRESSession; on
   const existingQuestion = questionHistory.questions.find(question =>
     question.name.toLowerCase() === questionName.trim().toLowerCase())
   const [onlySaved, setOnlySaved] = useState(false)
+  // Searches left behind by "Tìm tương tự", so they can be brought back.
+  const [backStack, setBackStack] = useState<{ draft: ImageSearchRequest; query: ImageSearchRequest; historyId?: string; replaying: boolean; onlySaved: boolean }[]>([])
   const [selected, setSelected] = useState<string | null>(null)
   const [rankAnchor, setRankAnchor] = useState<string | null>(null)
   const openResult = (id: string) => { setRankAnchor(id); setSelected(id) }
   const [active, setActive] = useState(0)
+  const [idText, setIdText] = useState('')
+  const findById = useMutation({ mutationFn: imageApi.detail,
+    // Opens the viewer only: the query form and the current ranking stay as they are.
+    onSuccess: hit => openResult(hit.imageID) })
+  const submitId = () => {
+    const id = resolveImageId(idText, facets.data?.days, facets.data?.sources)
+    if (id && !findById.isPending) findById.mutate(id)
+  }
   const [submitMessage, setSubmitMessage] = useState('')
   const submitting = useRef(false)
   const quickSubmit = useMutation({ mutationFn: imageApi.dresSubmit, retry: false, onSettled: () => { submitting.current = false }, onSuccess: result => setSubmitMessage(`${result.submission ?? 'Đã gửi'}${result.description ? ` · ${result.description}` : ''}`), onError: error => setSubmitMessage(error.message) })
@@ -157,12 +178,12 @@ function ImageSearchWorkbench({ session, onAccount }: { session: DRESSession; on
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
 
   const toggleSaved = (id: string) => setShortlist(ids => ids.includes(id) ? ids.filter(i => i !== id) : [...ids, id])
-  const runSearch = (next = draft, savedOnly = onlySaved, record = true) => {
+  const runSearch = (next = draft, savedOnly = onlySaved, record = true, nextDraft = next) => {
     const applied = { ...next, offset: 0, shortlist_ids: savedOnly ? shortlist : undefined }
     const entryId = record && !savedOnly && activeQuestion && !next.query_asset ? crypto.randomUUID() : undefined
     setHistoryId(entryId)
     setReplaying(false)
-    setDraft(next); setQuery(applied)
+    setDraft(nextDraft); setQuery(applied)
     if (window.innerWidth <= 740 && panel !== 'agent') resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     // Uploaded assets belong to this backend session and are not persisted.
     if (!record || savedOnly || next.query_asset) return
@@ -178,7 +199,19 @@ function ImageSearchWorkbench({ session, onAccount }: { session: DRESSession; on
       setHistory(items => [entry, ...items].slice(0, 20))
     }
   }
+  const newSearch = () => { setBackStack([]); runSearch() }
+  const goBack = () => {
+    const previous = backStack.at(-1)
+    if (!previous) return
+    setBackStack(stack => stack.slice(0, -1))
+    setOnlySaved(previous.onlySaved)
+    setHistoryId(previous.historyId); setReplaying(previous.replaying)
+    // Keep whatever is in the form; only feedback given on the similar results is undone.
+    setDraft(d => ({ ...d, positive_ids: previous.draft.positive_ids, negative_ids: previous.draft.negative_ids }))
+    setQuery(previous.query)
+  }
   const restoreSearch = (entry: QuestionSearch) => {
+    setBackStack([])
     runSearch(searchRequest(entry), false, false)
     setHistoryId(entry.historyId)
     setReplaying(!!entry.rankings)
@@ -201,8 +234,15 @@ function ImageSearchWorkbench({ session, onAccount }: { session: DRESSession; on
     if (name && !question) setHistoryOpen(false)
   }
   const similar = (id: string) => {
-    const next = { ...draft, search_mode: draft.search_mode === 'temporal' ? singleFrameMode.current : draft.search_mode, reference_id: id, query_asset: undefined, text: '', positive_ids: [], negative_ids: [] }
-    setPreview(null); setSelected(null); runSearch(next)
+    // Caption and Hybrid need text, so an image-only lookup falls back to Ensemble.
+    const mode = draft.search_mode === 'temporal' ? singleFrameMode.current : draft.search_mode
+    const textMode = mode === 'caption' || mode === 'hybrid'
+    const next: ImageSearchRequest = { ...draft, reference_id: id, query_asset: undefined, text: '', hints: [], positive_ids: [], negative_ids: [],
+      search_mode: textMode ? 'ensemble' : mode }
+    setBackStack(stack => [...stack, { draft, query, historyId, replaying, onlySaved }].slice(-10))
+    // Only the results change: the form keeps the user's text, hints and search mode.
+    // Not recorded, so reopening a question brings back the written query.
+    setSelected(null); runSearch(next, onlySaved, false, draft)
   }
   const feedback = (id: string, kind: 'positive_ids' | 'negative_ids') => {
     const other = kind === 'positive_ids' ? 'negative_ids' : 'positive_ids'
@@ -309,7 +349,7 @@ function ImageSearchWorkbench({ session, onAccount }: { session: DRESSession; on
       {panel === 'search' && <aside ref={composerRef} id="manual-search-panel" aria-label="Tìm kiếm thủ công" className="image-composer panel">
         <div className="row"><h2 className="grow">Tìm ảnh</h2><Button className="icon sm" aria-label="Thu gọn tìm kiếm" onClick={() => setPanel(null)}><X size={15} /></Button></div>
         {health.isError && <p role="alert" className="image-error">Không kết nối được backend ảnh. Chạy search_api.py ở cổng 8100.</p>}
-        <form className="stack" onSubmit={event => { event.preventDefault(); runSearch() }}>
+        <form className="stack" onSubmit={event => { event.preventDefault(); newSearch() }}>
           {(health.data?.captionSearch || temporalMode) && <div className="image-search-switch" aria-label="Kiểu tìm kiếm">
             <Button type="button" aria-pressed={!temporalMode} className={temporalMode ? 'sm' : 'primary sm'} onClick={() => setTemporal(false)}>Một ảnh</Button>
             <Button type="button" aria-pressed={temporalMode} className={temporalMode ? 'primary sm' : 'sm'} onClick={() => setTemporal(true)}>Temporal</Button>
@@ -346,11 +386,11 @@ function ImageSearchWorkbench({ session, onAccount }: { session: DRESSession; on
             </div>
             <span className="small muted">Trong cùng giờ · lọc theo ảnh đích</span>
           </section>}
-          {!temporalMode && <label className="field">Mô tả nội dung<textarea rows={3} value={draft.text} onChange={e => setDraft(d => ({ ...d, text: e.target.value }))} placeholder="Ví dụ: người áo đỏ đứng cạnh bồn rửa…" disabled={!encoderAvailable} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); runSearch() } }} /></label>}
+          {!temporalMode && <label className="field">Mô tả nội dung<textarea rows={3} value={draft.text} onChange={e => setDraft(d => ({ ...d, text: e.target.value }))} placeholder="Ví dụ: người áo đỏ đứng cạnh bồn rửa…" disabled={!encoderAvailable} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); newSearch() } }} /></label>}
           {!temporalMode && (multiModel || captionMode) && <fieldset className="stack image-hints">
             <legend>Hint</legend>
             {(draft.hints ?? []).map((hint, index) => <div className="row" key={index}>
-              <label className="field grow">Hint {index + 1}<textarea autoFocus rows={1} value={hint} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); runSearch() } }} placeholder="Thêm một dấu hiệu để nhận ra đúng ảnh"
+              <label className="field grow">Hint {index + 1}<textarea autoFocus rows={1} value={hint} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); newSearch() } }} placeholder="Thêm một dấu hiệu để nhận ra đúng ảnh"
                 onChange={event => setDraft(d => ({ ...d, hints: d.hints?.map((value, i) => i === index ? event.target.value : value) }))} />
               </label>
               <Button type="button" className="icon sm" aria-label={`Bỏ hint ${index + 1}`}
@@ -431,9 +471,15 @@ function ImageSearchWorkbench({ session, onAccount }: { session: DRESSession; on
       </aside>}
       <section className="image-results" ref={resultsRef}>
         <div className="row image-results-toolbar"><div className="grow"><h1>{onlySaved ? 'Shortlist' : 'Khám phá ảnh'}</h1><span className="small muted">{results.data ? `${results.data.total.toLocaleString()} kết quả · ${results.data.reranked ? 'Qwen reranker' : results.data.ranked ? (query.search_mode === 'hybrid' ? 'RRF' : 'cosine similarity') : 'thứ tự ngày / giờ / frame'}${savedRanking ? ' · BXH đã lưu' : searchElapsedMs == null ? '' : ` · API ${(searchElapsedMs / 1000).toFixed(1)}s`}` : 'Đang tải…'}</span></div>
+          <form className="row image-find-id" onSubmit={event => { event.preventDefault(); submitId() }}>
+            <input aria-label="ID ảnh" placeholder="ID ảnh, ví dụ 12_320" value={idText} onChange={e => { setIdText(e.target.value); findById.reset() }} />
+            <Button className="sm" type="submit" disabled={!idText.trim() || findById.isPending}>{findById.isPending ? <Spinner /> : <Search size={14} />}Mở ảnh</Button>
+          </form>
           <label className="row small">Cột <input aria-label="Số cột" type="range" min={3} max={8} value={columns} onChange={e => setColumns(Number(e.target.value))} /></label>
           <Button className="sm" onClick={() => setFit(f => f === 'contain' ? 'cover' : 'contain')}>{fit}</Button>
         </div>
+        {findById.isError && <p role="alert" className="image-error">Không mở được ảnh “{findById.variables}”. Kiểm tra lại ID; không phải số frame nào cũng có trong bộ dữ liệu.</p>}
+        {backStack.length > 0 && <div className="row"><Button className="primary sm" onClick={goBack}><ArrowLeft size={14} />Quay lại kết quả trước</Button><span className="small muted">Đang xem ảnh tương tự. Bấm Tìm ảnh để chạy lại truy vấn trong ô tìm kiếm</span></div>}
         {((query.positive_ids?.length ?? 0) + (query.negative_ids?.length ?? 0) > 0) && <div className="row image-feedback-summary"><ThumbsUp size={13} />{query.positive_ids?.length ?? 0}<ThumbsDown size={13} />{query.negative_ids?.length ?? 0}<Button className="sm" onClick={resetFeedback}>Bỏ feedback</Button>{results.isFetching && <Spinner />}</div>}
         {submitMessage && <div className="row image-submit-status" role="status"><span className="grow">{submitMessage}</span><Button className="icon sm" aria-label="Ẩn trạng thái nộp bài" onClick={() => setSubmitMessage('')}><X size={13} /></Button></div>}
         {!!results.data?.failedModels?.length && <p role="status">Ensemble bỏ qua {results.data.failedModels.map(name => embeddingLabels[name]).join(', ')}.</p>}
@@ -567,7 +613,6 @@ function ImageInspector({ temporalTarget, temporalEvents, rankItems, rankIndex, 
   const [object, setObject] = useState<DetectedObject | null>(null)
   const [maskOn, setMaskOn] = useState(false)
   const [timeline, setTimeline] = useState(false)
-  const [browseRank, setBrowseRank] = useState(false)
   const [playing, setPlaying] = useState(false)
   const [playIndex, setPlayIndex] = useState(0)
   const [previewOnly, setPreviewOnly] = useState(false)
@@ -614,41 +659,35 @@ function ImageInspector({ temporalTarget, temporalEvents, rankItems, rankIndex, 
   useEffect(() => {
     if (!id) return
     const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.isComposing) return
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return
       const target = event.target instanceof HTMLElement ? event.target : null
       if (target?.closest('input,textarea,select,[contenteditable="true"]')) return
       const dialog = target?.closest('[role="dialog"]')
       if (dialog && dialog !== inspector.current) return
       const key = event.key.toLowerCase()
-      if (key === 'a' || key === 'd') {
-        event.preventDefault()
-        moveRank(key === 'a' ? -1 : 1)
+      const arrow = event.key === 'ArrowLeft' || event.key === 'ArrowRight'
+      if (!event.shiftKey && (arrow || key === 'a' || key === 'd')) {
+        event.preventDefault(); event.stopPropagation()
+        moveRank(event.key === 'ArrowLeft' || key === 'a' ? -1 : 1)
         return
       }
-      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+      if (!arrow) return
       event.preventDefault(); event.stopPropagation()
-      if (browseRank) {
-        moveRank(event.key === 'ArrowLeft' ? -1 : 1)
-        return
-      }
       const next = event.key === 'ArrowLeft' ? data?.previousImageID : data?.nextImageID
       if (next) { setPlaying(false); onSelect(next) }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [id, data, onSelect, moveRank, browseRank])
+  }, [id, data, onSelect, moveRank])
   const inspect = (imageID: string) => { setPlaying(false); setTimeline(false); onSelect(imageID) }
   return <Dialog.Root open={!!id} onOpenChange={open => { if (!open) onClose() }}><Dialog.Portal><Dialog.Overlay className="dialog-overlay" /><Dialog.Content ref={inspector} className={`dialog-content image-inspector ${timeline ? 'is-video-grid' : previewOnly ? 'is-preview' : ''}`}>
     <div className="row"><Dialog.Title className="grow">{timeline ? data?.videoID ?? id : id}</Dialog.Title><Dialog.Close asChild><Button className="icon" aria-label="Đóng inspector"><X size={17} /></Button></Dialog.Close></div>
-    <Dialog.Description className="sr-only">Mũi tên trái và phải duyệt theo chế độ đang chọn.</Dialog.Description>
+    <Dialog.Description className="sr-only">Mũi tên trái, phải hoặc A, D đổi kết quả theo bảng xếp hạng. Shift cộng mũi tên đổi frame trong video.</Dialog.Description>
     <div className="row wrap image-rank-toolbar">
-      {browseRank && <Button className="sm" aria-label="Kết quả trước" disabled={!hasPreviousRank} onClick={() => moveRank(-1)}><ArrowLeft size={16} /></Button>}
+      <Button className="sm" aria-label="Kết quả trước" disabled={!hasPreviousRank} onClick={() => moveRank(-1)}><ArrowLeft size={14} />Hạng trước <kbd>←</kbd></Button>
       <span className="grow small muted">{rankIndex >= 0 ? `Hạng #${rankOffset + rankIndex + 1}${rankItems?.[rankIndex]?.imageID === id ? '' : ' · đang xem frame kề'}` : 'Kết quả tìm kiếm'}</span>
       <Button className="sm" aria-pressed={previewOnly && !timeline} onClick={() => { setPreviewOnly(!previewOnly || timeline); setTimeline(false) }}>{previewOnly && !timeline ? 'Chi tiết' : 'Preview'}</Button>
-      <Button className="sm" onClick={() => { setPlaying(false); setBrowseRank(value => !value) }}>
-        Duyệt theo {browseRank ? 'hạng' : 'frame'}
-      </Button>
-      {browseRank && <Button className="sm" aria-label="Kết quả sau" disabled={!hasNextRank} onClick={() => moveRank(1)}><ArrowRight size={16} /></Button>}
+      <Button className="sm" aria-label="Kết quả sau" disabled={!hasNextRank} onClick={() => moveRank(1)}>Hạng sau <kbd>→</kbd><ArrowRight size={14} /></Button>
     </div>
     {!!temporalPath?.length && <div className="image-temporal-strip" aria-label="Các frame trong chuỗi">
       {temporalPath.map((step, i) => <button type="button" key={step.imageID}
@@ -662,11 +701,11 @@ function ImageInspector({ temporalTarget, temporalEvents, rankItems, rankIndex, 
     {!data && rankPicture && <div className="image-inspector-picture"><img src={rankPicture.imageUrl} alt={rankPicture.imageID} /></div>}
     {data && <>
       <div className="row wrap image-video-toolbar">
-        {!browseRank && <Button aria-label="Frame trước" title="←" disabled={!data.previousImageID} onClick={() => data.previousImageID && inspect(data.previousImageID)}><ArrowLeft size={16} /></Button>}
+        <Button className="sm" aria-label="Frame trước" title="Shift + ←" disabled={!data.previousImageID} onClick={() => data.previousImageID && inspect(data.previousImageID)}>Frame −1</Button>
         <span className="grow small muted">{data.videoID} · {data.videoFramePosition+1}/{data.videoFrameCount} · f{data.frame}</span>
         <Button className={timeline ? 'primary sm' : 'sm'} onClick={() => { setPlaying(false); setTimeline(v => !v) }}><Grid3X3 size={15} />{timeline ? 'Xem ảnh' : 'Tất cả frame'}</Button>
         <Button className="sm" onClick={toggleClip}>{playing ? 'Dừng clip' : 'Phát clip · 4 fps'}</Button>
-        {!browseRank && <Button aria-label="Frame sau" title="→" disabled={!data.nextImageID} onClick={() => data.nextImageID && inspect(data.nextImageID)}><ArrowRight size={16} /></Button>}
+        <Button className="sm" aria-label="Frame sau" title="Shift + →" disabled={!data.nextImageID} onClick={() => data.nextImageID && inspect(data.nextImageID)}>Frame +1</Button>
       </div>
       {playing ? <div className="image-clip">
         {video.isPending && <Spinner />}

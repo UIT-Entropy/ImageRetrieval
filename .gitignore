@@ -20,3 +20,6 @@ source/image_retrieval/.venv/
 *.zip
 *.tar
 *.tgz
+
+# Kết quả đo lại khi chạy evaluation --run
+evaluation/results/*_new.json

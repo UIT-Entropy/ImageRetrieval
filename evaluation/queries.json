@@ -1,0 +1,306 @@
+{
+ "KIS01": {
+  "hints": [
+   "2 người đàn ông đang nói chuyện với nhau",
+   "2 người đàn ông đang nói chuyện với nhau. Một người mặt áo xanh còn 1 người mặt áo xám",
+   "2 người đàn ông đang nói chuyện với nhau. Một người mặt áo xanh còn 1 người mặt áo xám. Còn có 1 cô gái ở bên ghế sofa",
+   "2 người đàn ông đang nói chuyện với nhau. Một người mặt áo xanh còn 1 người mặt áo xám. Còn có 1 cô gái ở bên ghế sofa. 2 người đàn ông đang quay mặt vào bếp",
+   "2 người đàn ông đang nói chuyện với nhau. Một người mặt áo xanh còn 1 người mặt áo xám. Còn có 1 cô gái ở bên ghế sofa. 2 người đàn ông đang quay mặt vào bếp. Sau đó anh áo xanh đi nói chuyện với cô gái áo trắng.",
+   "2 người đàn ông đang nói chuyện với nhau. Một người mặt áo xanh còn 1 người mặt áo xám. Còn có 1 cô gái ở bên ghế sofa. 2 người đàn ông đang quay mặt vào bếp. Sau đó anh áo xanh đi nói chuyện với cô gái áo trắng. Lúc đó là vào buổi tối"
+  ],
+  "relevant": [
+   "day1_Kitchen_20_54",
+   "day1_Kitchen_20_68",
+   "day1_Kitchen_20_74"
+  ]
+ },
+ "KIS02": {
+  "hints": [
+   "Có 10 người trong bức ảnh",
+   "Có 10 người trong bức ảnh, trong đó có 2 nữ",
+   "Có 10 người trong bức ảnh, trong đó có 2 nữ. Có vẻ như đang dọn dẹp hay rửa chén bát",
+   "Có 10 người trong bức ảnh, trong đó có 2 nữ. Có vẻ như đang dọn dẹp hay rửa chén bát. Thầy Linh cũng có mặt ở đó",
+   "Có 10 người trong bức ảnh, trong đó có 2 nữ. Có vẻ như đang dọn dẹp hay rửa chén bát. Thầy Linh cũng có mặt ở đó. Lúc đó là vào buổi chiều, sau khi ăn xong",
+   "Có 10 người trong bức ảnh, trong đó có 2 nữ. Có vẻ như đang dọn dẹp hay rửa chén bát. Thầy Linh cũng có mặt ở đó. Lúc đó là vào buổi chiều, sau khi ăn xong. 1 người đàn ông mặt áo xám đang dùng bếp."
+  ],
+  "relevant": [
+   "day1_Kitchen_08_1403",
+   "day1_Kitchen_14_2798",
+   "day1_Kitchen_14_2801",
+   "day1_Kitchen_14_2804",
+   "day1_Kitchen_14_2832",
+   "day1_Kitchen_14_2836",
+   "day1_Kitchen_14_2849",
+   "day1_Kitchen_14_2852",
+   "day1_Kitchen_14_2897"
+  ]
+ },
+ "KIS03": {
+  "hints": [
+   "1 người đàn ông đang đứng nấu ăn",
+   "1 người đàn ông đang đứng nấu ăn. Anh ấy nấu ăn 1 mình mà không có ai nấu cùng.",
+   "1 người đàn ông đang đứng nấu ăn. Anh ấy nấu ăn 1 mình mà không có ai nấu cùng. Có 2 cái thớt trên bàn",
+   "1 người đàn ông đang đứng nấu ăn. Anh ấy nấu ăn 1 mình mà không có ai nấu cùng. Có 2 cái thớt trên bàn, cùng với 2 cái chảo",
+   "1 người đàn ông đang đứng nấu ăn. Anh ấy nấu ăn 1 mình mà không có ai nấu cùng. Có 2 cái thớt trên bàn, cùng với 2 cái chảo. Sau đó thì có 1 người phụ nữ vào phụ giúp",
+   "1 người đàn ông đang đứng nấu ăn. Anh ấy nấu ăn 1 mình mà không có ai nấu cùng. Có 2 cái thớt trên bàn, cùng với 2 cái chảo. Sau đó thì có 1 người phụ nữ vào phụ giúp. Đó là vào bữa sáng"
+  ],
+  "relevant": [
+   "day1_Kitchen_09_198",
+   "day1_Kitchen_09_238",
+   "day1_Kitchen_09_255",
+   "day1_Kitchen_09_267",
+   "day1_Kitchen_09_284",
+   "day1_Kitchen_09_293",
+   "day1_Kitchen_09_303",
+   "day1_Kitchen_09_345",
+   "day1_Kitchen_09_352",
+   "day1_Kitchen_09_366",
+   "day1_Kitchen_09_370",
+   "day1_Kitchen_09_605",
+   "day1_Kitchen_09_610",
+   "day1_Kitchen_09_612",
+   "day1_Kitchen_09_616",
+   "day1_Kitchen_09_621",
+   "day1_Kitchen_09_638",
+   "day1_Kitchen_09_639",
+   "day1_Kitchen_09_644",
+   "day1_Kitchen_09_647",
+   "day1_Kitchen_09_662",
+   "day1_Kitchen_09_669",
+   "day1_Kitchen_09_670",
+   "day1_Kitchen_09_671",
+   "day1_Kitchen_09_690",
+   "day1_Kitchen_09_696",
+   "day1_Kitchen_09_705",
+   "day1_Kitchen_09_706",
+   "day1_Kitchen_09_708",
+   "day1_Kitchen_09_716",
+   "day1_Kitchen_09_717",
+   "day1_Kitchen_09_762"
+  ]
+ },
+ "KIS04": {
+  "hints": [
+   "5 người đang ở trong nhà bếp",
+   "5 người đang ở trong nhà bếp. Gồm 1 nữ và 4 nam",
+   "5 người đang ở trong nhà bếp. Gồm 1 nữ và 4 nam. Người phụ nữ đứng giữa 2 người đàn ông mặt áo xanh.",
+   "5 người đang ở trong nhà bếp. Gồm 1 nữ và 4 nam. Người phụ nữ đứng giữa 2 người đàn ông mặt áo xanh. Và 1 người đàn ông mặc áo sơ mi kẻ ô",
+   "5 người đang ở trong nhà bếp. Gồm 1 nữ và 4 nam. Người phụ nữ đứng giữa 2 người đàn ông mặt áo xanh. Và 1 người đàn ông mặc áo sơ mi kẻ ô. Họ đang nấu món gì đó.",
+   "5 người đang ở trong nhà bếp. Gồm 1 nữ và 4 nam. Người phụ nữ đứng giữa 2 người đàn ông mặt áo xanh. Và 1 người đàn ông mặc áo sơ mi kẻ ô. Họ đang nấu món gì đó. Lúc đó là vào bữa sáng"
+  ],
+  "relevant": [
+   "day1_Kitchen_08_3472"
+  ]
+ },
+ "KIS05": {
+  "hints": [
+   "2 người đàn ông đứng đối diện nhau trong nhà bếp",
+   "2 người đàn ông đứng đối diện nhau trong nhà bếp, trong đó có  1 người rửa chén",
+   "2 người đàn ông đứng đối diện nhau trong nhà bếp, trong đó có  1 người rửa chén. Trước đó, người đang ông mặt sơ mi sám cầm 1 ấm trà.",
+   "2 người đàn ông đứng đối diện nhau trong nhà bếp, trong đó có  1 người rửa chén. Trước đó, người đang ông mặt sơ mi sám cầm 1 ấm trà. Sau đó có thêm 1 người đàn ông tới đứng nói chuyện.",
+   "2 người đàn ông đứng đối diện nhau trong nhà bếp, trong đó có  1 người rửa chén. Trước đó, người đang ông mặt sơ mi sám cầm 1 ấm trà. Sau đó có thêm 1 người đàn ông tới đứng nói chuyện. 1 người đàn ông mặc áo thun xanh có chữ sau lưng.",
+   "2 người đàn ông đứng đối diện nhau trong nhà bếp, trong đó có  1 người rửa chén. Trước đó, người đang ông mặt sơ mi sám cầm 1 ấm trà. Sau đó có thêm 1 người đàn ông tới đứng nói chuyện. 1 người đàn ông mặc áo thun xanh có chữ sau lưng. Lúc đó là vào buổi chiều"
+  ],
+  "relevant": [
+   "day1_Kitchen_15_2164",
+   "day1_Kitchen_15_2165"
+  ]
+ },
+ "KIS06": {
+  "hints": [
+   "1 người đàn ông đang sửa camera",
+   "1 người đàn ông đang sửa camera. Góc quay cận mặt của người đó.",
+   "1 người đàn ông đang sửa camera. Góc quay cận mặt của người đó. 2 tay đang dang ra để sửa camera",
+   "1 người đàn ông đang sửa camera. Góc quay cận mặt của người đó. 2 tay đang dang ra để sửa camera. Người đàn ông này mặt áo xám",
+   "1 người đàn ông đang sửa camera. Góc quay cận mặt của người đó. 2 tay đang dang ra để sửa camera. Người đàn ông này mặt áo xám và có tóc xù",
+   "1 người đàn ông đang sửa camera. Góc quay cận mặt của người đó. 2 tay đang dang ra để sửa camera. Người đàn ông này mặt áo xám và có tóc xù. Lúc đó là vào buổi tối."
+  ],
+  "relevant": [
+   "day1_Kitchen_20_3449"
+  ]
+ },
+ "KIS07": {
+  "hints": [
+   "Cảnh báo Covid-19",
+   "Cảnh báo Covid-19 trên tủ lạnh",
+   "Cảnh báo Covid-19 trên tủ lạnh. 2 người đàn ông đang mở cửa tủ lạnh",
+   "Cảnh báo Covid-19 trên tủ lạnh. 2 người đàn ông đang mở cửa tủ lạnh. Còn 1 người khác đang lau dọn ở phía sau",
+   "Cảnh báo Covid-19 trên tủ lạnh. 2 người đàn ông đang mở cửa tủ lạnh. Còn 1 người khác đang lau dọn ở phía sau. Một người đàn ông mở cửa tủ lạnh mặt áo sọc caro",
+   "Cảnh báo Covid-19 trên tủ lạnh. 2 người đàn ông đang mở cửa tủ lạnh. Còn 1 người khác đang lau dọn ở phía sau. Một người đàn ông mở cửa tủ lạnh mặt áo sọc caro. Lúc đó là vào buổi sáng"
+  ],
+  "relevant": [
+   "day1_Kitchen_09_2868",
+   "day1_Kitchen_09_2873"
+  ]
+ },
+ "KIS08": {
+  "hints": [
+   "Thầy Linh đang rửa chén",
+   "Thầy Linh đang rửa chén. Một người phụ nữ đang dùng tay sửa camera",
+   "Thầy Linh đang rửa chén. Một người phụ nữ đang dùng tay sửa camera. Và 1 người đàn ông mặt áo sơ mi trắng đứng sau thầy.",
+   "Thầy Linh đang rửa chén. Lúc đó khoảng 7 giờ tối. Một người phụ nữ đang dùng tay sửa camera. Và 1 người đàn ông mặt áo sơ mi trắng đứng sau thầy.",
+   "Thầy Linh đang rửa chén. Lúc đó khoảng 7 giờ tối. Một người phụ nữ đang dùng tay sửa camera. Và 1 người đàn ông mặt áo sơ mi trắng đứng sau thầy. Một người đàn ông nữa đang mở tủ bếp",
+   "Thầy Linh đang rửa chén. Lúc đó khoảng 7 giờ tối. Một người phụ nữ đang dùng tay sửa camera. Và 1 người đàn ông mặt áo sơ mi trắng đứng sau thầy. Một người đàn ông nữa đang mở tủ bếp. Đó là bức ảnh cuối cùng trong sự kiện thầy rửa chén."
+  ],
+  "relevant": [
+   "day1_Kitchen_19_3449"
+  ]
+ },
+ "KIS09": {
+  "hints": [
+   "1 cái máy tính",
+   "1 người đàn ông nâng 1 cái máy tính",
+   "1 người đàn ông nâng 1 cái máy tính có chứa mã QR code",
+   "1 người đàn ông nâng 1 cái máy tính có chứa mã QR code được zoom sát lên camera",
+   "1 người đàn ông nâng 1 cái máy tính có chứa mã QR code được zoom sát lên camera. Có 4 người trong bức ảnh",
+   "1 người đàn ông nâng 1 cái máy tính có chứa mã QR code được zoom sát lên camera. Có 4 người trong bức ảnh và vào buổi sáng"
+  ],
+  "relevant": [
+   "day1_Kitchen_08_353"
+  ]
+ },
+ "KIS10": {
+  "hints": [
+   "Uống nước gì đây?",
+   "Uống nước gì đây? Nước cam hộp hay cam chai",
+   "Uống nước gì đây? Nước cam hộp hay cam chai. Một người đàn ông đang cầm trên tay 1 chai nước cam và 1 hộp nước cam",
+   "Uống nước gì đây? Nước cam hộp hay cam chai. Một người đàn ông đang cầm trên tay 1 chai nước cam và 1 hộp nước cam. Mỗi tay 1 loại và đang đọc thông tin trên chai nước",
+   "Uống nước gì đây? Nước cam hộp hay cam chai. Một người đàn ông đang cầm trên tay 1 chai nước cam và 1 hộp nước cam. Mỗi tay 1 loại và đang đọc thông tin trên chai nước. Một người đàn ông khác cũng đứng xem bên cạnh",
+   "Uống nước gì đây? Nước cam hộp hay cam chai. Một người đàn ông đang cầm trên tay 1 chai nước cam và 1 hộp nước cam. Mỗi tay 1 loại và đang đọc thông tin trên chai nước. Một người đàn ông khác cũng đứng xem bên cạnh. Lúc đó là buổi sáng"
+  ],
+  "relevant": [
+   "day1_Kitchen_08_1841",
+   "day1_Kitchen_08_1843"
+  ]
+ },
+ "KIS11": {
+  "hints": [
+   "1 bức ảnh rất cổ điển.",
+   "1 bức ảnh rất cổ điển. Thường được dùng làm phông nền trên TV hồi xưa khi không có gì để chiếu",
+   "1 bức ảnh rất cổ điển. Thường được dùng làm phông nền trên TV hồi xưa khi không có gì để chiếu. Họa tiết 1 vài ô vuông với các dòng kẻ trắng",
+   "1 bức ảnh rất cổ điển. Thường được dùng làm phông nền trên TV hồi xưa khi không có gì để chiếu. Họa tiết 1 vài ô vuông với các dòng kẻ trắng. Có 1 hình tròn ở giữa",
+   "1 bức ảnh rất cổ điển. Thường được dùng làm phông nền trên TV hồi xưa khi không có gì để chiếu. Họa tiết 1 vài ô vuông với các dòng kẻ trắng. Có 1 hình tròn ở giữa. Với dòng chữ CASTLE 2024 Dataset",
+   "1 bức ảnh rất cổ điển. Thường được dùng làm phông nền trên TV hồi xưa khi không có gì để chiếu. Họa tiết 1 vài ô vuông với các dòng kẻ trắng. Có 1 hình tròn ở giữa. Với dòng chữ CASTLE 2024 Dataset. Có thể tìm thấy vào buổi sáng sớm hoặc tối muộn"
+  ],
+  "relevant": [
+   "day1_Kitchen_08_102",
+   "day1_Kitchen_08_104",
+   "day1_Kitchen_08_12",
+   "day1_Kitchen_08_122",
+   "day1_Kitchen_08_124",
+   "day1_Kitchen_08_126",
+   "day1_Kitchen_08_13",
+   "day1_Kitchen_08_149",
+   "day1_Kitchen_08_153",
+   "day1_Kitchen_08_155",
+   "day1_Kitchen_08_161",
+   "day1_Kitchen_08_17",
+   "day1_Kitchen_08_182",
+   "day1_Kitchen_08_195",
+   "day1_Kitchen_08_196",
+   "day1_Kitchen_08_209",
+   "day1_Kitchen_08_232",
+   "day1_Kitchen_08_250",
+   "day1_Kitchen_08_28",
+   "day1_Kitchen_08_35",
+   "day1_Kitchen_08_53",
+   "day1_Kitchen_08_55",
+   "day1_Kitchen_08_6",
+   "day1_Kitchen_08_8",
+   "day1_Kitchen_08_86",
+   "day1_Kitchen_08_90",
+   "day1_Kitchen_08_91",
+   "day1_Kitchen_08_99",
+   "day1_Kitchen_13_2481",
+   "day1_Kitchen_13_2483",
+   "day1_Kitchen_20_3453",
+   "day1_Kitchen_20_3462",
+   "day1_Kitchen_20_3473",
+   "day1_Kitchen_20_3493",
+   "day1_Kitchen_20_3499",
+   "day1_Kitchen_20_3506",
+   "day1_Kitchen_20_3507",
+   "day1_Kitchen_20_3509",
+   "day1_Kitchen_20_3510",
+   "day1_Kitchen_20_3523",
+   "day1_Kitchen_20_3556",
+   "day1_Kitchen_20_3563",
+   "day1_Kitchen_20_3573",
+   "day1_Kitchen_20_3575",
+   "day1_Kitchen_20_3584",
+   "day1_Kitchen_20_3587",
+   "day1_Kitchen_20_3588",
+   "day1_Kitchen_20_3591",
+   "day1_Kitchen_20_3596"
+  ]
+ },
+ "KIS12": {
+  "hints": [
+   "1 người phụ nữ mặc áo trắng đang nấu ăn",
+   "1 người phụ nữ mặc áo trắng đang nấu ăn với 1 người đàn ông đứng bên phải cô ấy",
+   "1 người phụ nữ mặc áo trắng đang nấu ăn với 1 người đàn ông đứng bên phải cô ấy. Anh ấy cũng mặc áo trắng",
+   "1 người phụ nữ mặc áo trắng đang nấu ăn với 1 người đàn ông đứng bên phải cô ấy. Anh ấy cũng mặc áo trắng. Anh ấy đang hỗ trợ nấu giúp cố ấy.",
+   "1 người phụ nữ mặc áo trắng đang nấu ăn với 1 người đàn ông đứng bên phải cô ấy. Anh ấy cũng mặc áo trắng.  Anh ấy đang hỗ trợ nấu giúp cố ấy. Và thêm 1 người đàn ông khác đứng bên kia bàn bếp",
+   "1 người phụ nữ mặc áo trắng đang nấu ăn với 1 người đàn ông đứng bên phải cô ấy. Anh ấy cũng mặc áo trắng.  Anh ấy đang hỗ trợ nấu giúp cố ấy. Và thêm 1 người đàn ông khác đứng bên kia bàn bếp. Lúc đó là vào 7 giờ tối"
+  ],
+  "relevant": [
+   "day1_Kitchen_19_747",
+   "day1_Kitchen_19_806"
+  ]
+ },
+ "KIS13": {
+  "hints": [
+   "Ai đã lấy đĩa cheese của tôi?",
+   "Ai đã lấy đĩa cheese của tôi? 1 đĩa cheese màu cam để trên bàn",
+   "Ai đã lấy đĩa cheese của tôi? 1 đĩa cheese màu cam để trên bàn cạnh cái máy nướng bánh mì đang để 1 khay giấy bạc lên",
+   "Ai đã lấy đĩa cheese của tôi? 1 đĩa cheese màu cam để trên bàn cạnh cái máy nướng bánh mì đang để 1 khay giấy bạc lên. Đó là tấm hình cuối cùng tôi thấy đĩa cheese ở đó",
+   "Ai đã lấy đĩa cheese của tôi? 1 đĩa cheese màu cam để trên bàn cạnh cái máy nướng bánh mì đang để 1 khay giấy bạc lên. Đó là tấm hình cuối cùng tôi thấy đĩa cheese ở đó. Hình như có 1 ai đang xếp ly vào tủ",
+   "Ai đã lấy đĩa cheese của tôi? 1 đĩa cheese màu cam để trên bàn cạnh cái máy nướng bánh mì đang để 1 khay giấy bạc lên. Đó là tấm hình cuối cùng tôi thấy đĩa cheese ở đó. Hình như có 1 ai đang xếp ly vào tủ. Lúc đó là vào buổi chiều"
+  ],
+  "relevant": [
+   "day1_Kitchen_13_2686"
+  ]
+ },
+ "KIS14": {
+  "hints": [
+   "1 người đàn ông vắt 1 chiếc khăn lên vai",
+   "1 người đàn ông vắt 1 chiếc khăn lên vai. Chiếc khăn có màu đỏ hồng",
+   "1 người đàn ông vắt 1 chiếc khăn lên vai. Chiếc khăn có màu đỏ hồng, với họa tiết ô vuông",
+   "1 người đàn ông vắt 1 chiếc khăn lên vai. Chiếc khăn có màu đỏ hồng, với họa tiết ô vuông. Người đàn ông này đang cuối xuống để vứt gì vào sọt rác.",
+   "1 người đàn ông vắt 1 chiếc khăn lên vai. Chiếc khăn có màu đỏ hồng, với họa tiết ô vuông. Người đàn ông này đang cuối xuống để vứt gì vào sọt rác. Có vẻ như cả nhóm người đang dọn dẹp",
+   "1 người đàn ông vắt 1 chiếc khăn lên vai. Chiếc khăn có màu đỏ hồng, với họa tiết ô vuông. Người đàn ông này đang cuối xuống để vứt gì vào sọt rác. Có vẻ như cả nhóm người đang dọn dẹp sau bữa ăn trưa"
+  ],
+  "relevant": [
+   "day1_Kitchen_15_365",
+   "day1_Kitchen_15_372",
+   "day1_Kitchen_15_373",
+   "day1_Kitchen_15_385"
+  ]
+ },
+ "KIS15": {
+  "hints": [
+   "1 ấm trà màu đỏ và trắng",
+   "1 ấm trà màu đỏ và trắng, để bên cạnh 1 gói trà hiệu Barry Tea",
+   "1 ấm trà màu đỏ và trắng, để bên cạnh 1 gói trà hiệu Barry Tea. Nó vừa được lau chùi",
+   "1 ấm trà màu đỏ và trắng, để bên cạnh 1 gói trà hiệu Barry Tea. Nó vừa được lau chùi và để lên bàn trà (ảnh đầu tiên trên bàn trà)",
+   "1 ấm trà màu đỏ và trắng, để bên cạnh 1 gói trà hiệu Barry Tea. Nó vừa được lau chùi và để lên bàn trà (ảnh đầu tiên trên bàn trà). Nó được lau chùi bởi 1 người đàn ông mặc áo thun xanh",
+   "1 ấm trà màu đỏ và trắng, để bên cạnh 1 gói trà hiệu Barry Tea. Nó vừa được lau chùi và để lên bàn trà (ảnh đầu tiên trên bàn trà). Nó được lau chùi bởi 1 người đàn ông mặc áo thun xanh. Lúc đó khoảng 3h chiều"
+  ],
+  "relevant": [
+   "day1_Kitchen_15_1819"
+  ]
+ },
+ "KIS16": {
+  "hints": [
+   "Có 2 quả dứa trên bàn bếp",
+   "Có 2 quả dứa trên bàn bếp. Nhưng 1 người đàn ông cầm 1 quả lên",
+   "Có 2 quả dứa trên bàn bếp. Nhưng 1 người đàn ông cầm 1 quả lên và đưa cho người đàn ông còn lại xem",
+   "Có 2 quả dứa trên bàn bếp. Nhưng 1 người đàn ông cầm 1 quả lên và đưa cho người đàn ông còn lại xem. Sau đó anh ấy cắt quả dứa đó ra",
+   "Có 2 quả dứa trên bàn bếp. Nhưng 1 người đàn ông cầm 1 quả lên và đưa cho người đàn ông còn lại xem. Sau đó anh ấy cắt quả dứa đó ra. Tìm ảnh quả dứa đang được đưa lên cho người kia xem",
+   "Có 2 quả dứa trên bàn bếp. Nhưng 1 người đàn ông cầm 1 quả lên và đưa cho người đàn ông còn lại xem. Sau đó anh ấy cắt quả dứa đó ra. Tìm ảnh quả dứa đang được đưa lên cho người kia xem"
+  ],
+  "relevant": [
+   "day1_Kitchen_20_848"
+  ]
+ }
+}

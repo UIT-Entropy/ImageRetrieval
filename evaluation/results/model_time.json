@@ -1,0 +1,86 @@
+{
+ "siglip2": {
+  "n": 40,
+  "images": 0,
+  "model_ms": {
+   "median": 13.5,
+   "p25": 13.3,
+   "p75": 13.7
+  },
+  "roundtrip_ms": {
+   "median": 338.3,
+   "p25": 313.7,
+   "p75": 389.9
+  }
+ },
+ "qwen2b": {
+  "n": 40,
+  "images": 0,
+  "model_ms": {
+   "median": 47.3,
+   "p25": 44.1,
+   "p75": 49.6
+  },
+  "roundtrip_ms": {
+   "median": 392.2,
+   "p25": 362.7,
+   "p75": 411.6
+  }
+ },
+ "eva": {
+  "n": 40,
+  "images": 0,
+  "model_ms": {
+   "median": 9.1,
+   "p25": 8.9,
+   "p75": 9.3
+  },
+  "roundtrip_ms": {
+   "median": 317.2,
+   "p25": 302.8,
+   "p75": 402.5
+  }
+ },
+ "dfn": {
+  "n": 40,
+  "images": 0,
+  "model_ms": {
+   "median": 17.1,
+   "p25": 16.8,
+   "p75": 17.6
+  },
+  "roundtrip_ms": {
+   "median": 349.9,
+   "p25": 317.8,
+   "p75": 404.6
+  }
+ },
+ "caption4b": {
+  "n": 40,
+  "images": 0,
+  "model_ms": {
+   "median": 89.9,
+   "p25": 77.3,
+   "p75": 93.2
+  },
+  "roundtrip_ms": {
+   "median": 413.5,
+   "p25": 403.3,
+   "p75": 471.6
+  }
+ },
+ "rerank2b": {
+  "n": 10,
+  "images": 20,
+  "model_ms": {
+   "median": 1862.3,
+   "p25": 1834.5,
+   "p75": 1886.6
+  },
+  "roundtrip_ms": {
+   "median": 4292.6,
+   "p25": 4204.9,
+   "p75": 4348.3
+  }
+ }
+}

@@ -33,6 +33,16 @@ def encode_captions(model, texts):
     return vectors
 
 
+def timed(spent, call, *args):
+    """Run a model call and record its GPU wall time, excluding network and queueing."""
+    torch.cuda.synchronize()
+    started = time.perf_counter()
+    result = call(*args)
+    torch.cuda.synchronize()
+    spent.append(time.perf_counter() - started)
+    return result
+
+
 def main():
     directory = Path(__file__).resolve().parent
     parser = argparse.ArgumentParser(description=__doc__)
@@ -104,12 +114,13 @@ def main():
         rgb=await read_image(query_image) if query_image else None
         documents=[await read_image(upload) for upload in images]
         if not text.strip() and rgb is None: raise HTTPException(422,'Provide query text or image')
+        spent = []
         def calculate():
             with lock:
-                return scorer.score(text.strip(), rgb, documents)
+                return timed(spent, scorer.score, text.strip(), rgb, documents)
 
         scores = await asyncio.to_thread(calculate)
-        return {'model': model, 'fingerprint': fingerprint(model), 'scores': scores}
+        return {'model': model, 'fingerprint': fingerprint(model), 'scores': scores, 'seconds': spent[0]}
 
     @app.post('/api/images/caption-encode')
     async def caption_encode(texts: list[str]):
@@ -117,11 +128,12 @@ def main():
         if not 1 <= len(texts) <= 10 or any(not t.strip() or len(t) > 2000 for t in texts):
             raise HTTPException(422, 'Expected 1–10 nonempty texts of at most 2000 characters')
 
+        spent = []
         def calculate():
             with lock:
-                return encode_captions(encoder, texts).tolist()
+                return timed(spent, encode_captions, encoder, texts).tolist()
 
-        return {'fingerprint': fingerprint(CAPTION_4B), 'vectors': await asyncio.to_thread(calculate)}
+        return {'fingerprint': fingerprint(CAPTION_4B), 'vectors': await asyncio.to_thread(calculate), 'seconds': spent[0]}
 
     @app.post('/api/images/encode')
     async def encode(model: str = Form(...), text: str = Form(''), image: UploadFile | None = File(None)):
@@ -145,6 +157,7 @@ def main():
                 raise HTTPException(400, 'Invalid image')
         if not text.strip() and rgb is None:
             raise HTTPException(400, 'Provide text or an image')
+        spent = []
         cache_key = hashlib.sha256(text.encode() + b'\0' + (content or b'')).hexdigest()
         def calculate():
             with lock:
@@ -154,12 +167,13 @@ def main():
                 item = {}
                 if text.strip(): item['text'] = text.strip()
                 if rgb is not None: item['image'] = rgb
-                vector = encoder.encode([item])[0].tolist()
+                vector = timed(spent, encoder.encode, [item])[0].tolist()
                 cache[cache_key] = vector
                 if len(cache) > 128: cache.popitem(last=False)
                 return vector
         vector = await asyncio.to_thread(calculate)
-        return {'vector': vector, 'model': model, 'fingerprint': fingerprint(model)}
+        return {'vector': vector, 'model': model, 'fingerprint': fingerprint(model),
+                'seconds': spent[0] if spent else None}
 
     server = uvicorn.Server(uvicorn.Config(app, host='127.0.0.1', port=8111, log_level='warning'))
     thread = threading.Thread(target=server.run, daemon=True)
