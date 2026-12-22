@@ -1,0 +1,38 @@
+{
+ "fast": {
+  "n": 16,
+  "rank_ms": 1145,
+  "shown_ms": 1248,
+  "shown_max_ms": 2806
+ },
+ "2b": {
+  "n": 16,
+  "rank_ms": 1265,
+  "shown_ms": 1367,
+  "shown_max_ms": 2379
+ },
+ "ensemble": {
+  "n": 16,
+  "rank_ms": 1492,
+  "shown_ms": 1549,
+  "shown_max_ms": 2992
+ },
+ "caption": {
+  "n": 16,
+  "rank_ms": 1075,
+  "shown_ms": 1135,
+  "shown_max_ms": 3072
+ },
+ "hybrid": {
+  "n": 16,
+  "rank_ms": 1258,
+  "shown_ms": 1318,
+  "shown_max_ms": 3384
+ },
+ "rerank": {
+  "n": 16,
+  "rank_ms": 5088,
+  "shown_ms": 5154,
+  "shown_max_ms": 6711
+ }
+}

@@ -139,12 +139,13 @@ Các script nằm trong `evaluation/`. Mặc định chúng đọc kết quả �
 | `python evaluation/retrieval.py` | R@K, MRR của các chế độ; số câu trong top 20 theo mức hint | — |
 | `python evaluation/dataset_stats.py` | Thống kê dữ liệu và caption | index, caption, vector SigLIP 2 (mục 1 và 3) |
 | `python evaluation/model_time.py` | Thời gian chạy từng model | — |
+| `python evaluation/search_time.py` | Thời gian từ lúc gửi truy vấn đến khi nhận đủ 20 ảnh | — |
 | `python evaluation/agent_latency.py` | Độ trễ của tác tử lúc thi | — |
 | `python evaluation/contest.py <log.json> <scores.csv>` | Bảng xếp hạng và kết quả từng câu | log DRES và bảng điểm của cuộc thi |
 
-Đo lại thật: chạy API ở mục 3 rồi `python evaluation/retrieval.py --run`; với tốc độ model, `python evaluation/model_time.py --run` khi hai worker đã connect (worker phải được push từ mã hiện tại). Kết quả mới ghi ra tệp `*_new.json`, không ghi đè số đã công bố. Thời gian đo lại phụ thuộc GPU được cấp và mạng.
+Đo lại thật: chạy API ở mục 3 rồi `python evaluation/retrieval.py --run`; với tốc độ model, `python evaluation/model_time.py --run` khi hai worker đã connect (worker phải được push từ mã hiện tại). Thời gian đến khi đủ ảnh đo bằng `python evaluation/search_time.py --run`, cần cả API và hai worker. Kết quả mới ghi ra tệp `*_new.json`, không ghi đè số đã công bố. Thời gian đo lại phụ thuộc GPU được cấp và mạng.
 
-`evaluation/queries.json` chứa 16 đề KIS (sáu mức hint) và nhãn liên quan, gồm đáp án trong đề và mọi frame DRES đã chấm đúng. Log DRES gốc không đưa vào repo vì có tài khoản của đội khác. Bảng đường đi của đáp án và bảng phân loại lỗi được tổng hợp thủ công từ nhật ký phiên tác tử, không có script tái lập.
+`evaluation/queries.json` chứa 16 đề KIS (sáu mức hint) và nhãn liên quan, gồm đáp án trong đề và mọi frame DRES đã chấm đúng. Log DRES gốc không đưa vào repo vì có tài khoản của đội khác. Bảng phân loại lỗi được tổng hợp thủ công từ nhật ký phiên tác tử, không có script tái lập.
 
 ## Ví dụ đầu vào và đầu ra
 
