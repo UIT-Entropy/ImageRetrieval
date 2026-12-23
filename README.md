@@ -2,12 +2,6 @@
 
 Tìm frame trong 5.000 ảnh Castle5000 bằng ảnh, caption hoặc Hybrid. API, dữ liệu và web chạy trên máy của bạn. Chọn GPU laptop hoặc GPU Kaggle cho phần chạy model.
 
-Đồ án cuối kỳ môn Rút trích và truy vấn thông tin (DS314.R11), nhóm **ChickenGuy**. GVHD: TS. Nguyễn Văn Kiệt, TS. Trần Quang Linh.
-
-Thành viên: Nguyễn Bảo Quân, Bùi Thị Thanh Tuyền, Phạm Nguyễn Minh Hiền, Bùi Đức Gia Huy.
-
-Đầu vào là mô tả tiếng Việt (có thể kèm ảnh và bộ lọc), đầu ra là danh sách frame xếp hạng theo độ phù hợp. Xem [ví dụ](#ví-dụ-đầu-vào-và-đầu-ra) và [cách tái lập số liệu](#5-đánh-giá-và-tái-lập-số-liệu).
-
 ## 1. Cài đặt trên Windows
 
 Cần Git, Python 3.11–3.12 và Node.js 22.12+. Chạy PowerShell tại thư mục repo. Bộ ảnh tải khoảng 1,5 GB, các gói vector khoảng 175 MB. Chừa thêm dung lượng cho file giải nén, index và model.
@@ -93,8 +87,7 @@ Mở [ImageRetrieval](http://127.0.0.1:8100/images). Chọn **Luyện tập** ho
 
 - **Ctrl+S** mở tìm kiếm. Chọn **Hybrid · Caption + Ảnh** và Top 20 để bắt đầu. Với câu nhiều người, nhập dấu hiệu riêng nhất làm query rồi thêm mỗi người một hint.
 - **Lịch sử → Tạo phiên** để đặt tên câu. Mỗi phiên lưu 20 lượt gần nhất cùng các trang BXH đã xem trên trình duyệt này. Mở lại BXH giữ nguyên thứ hạng và điểm. Lượt dùng ảnh upload bỏ qua lịch sử.
-- Ô **ID ảnh** phía trên lưới mở thẳng một ảnh bằng ID đầy đủ (`day1_Kitchen_12_320`) hoặc dạng ngắn giờ_frame (`12_320`), không đổi truy vấn đang có.
-- Trong ảnh phóng to, **←/→** (hoặc **A/D**) chuyển theo bảng xếp hạng và **Shift + ←/→** xem frame liền kề. **Tìm tương tự** giữ nguyên ô truy vấn; nút **Quay lại kết quả trước** đưa về bảng xếp hạng cũ. **Preview** ẩn bảng chi tiết.
+- Trong ảnh phóng to, **A/D** chuyển theo hạng và **←/→** xem frame liền kề. **Preview** ẩn bảng chi tiết.
 
 ### Agent tùy chọn
 
@@ -129,52 +122,6 @@ Bộ lọc nhanh dùng số đếm detection và giữ các điều kiện hiệ
 Có thể dùng tên nhãn tiếng Anh trong bộ lọc hoặc alias tiếng Việt. Màu xanh
 nên ghi rõ **xanh lá** hoặc **xanh dương**. Các câu mô tả hành động, câu có điều kiện
 ngoài cú pháp hoặc cần số đếm metadata gốc được chuyển sang provider đã chọn để lập kế hoạch tìm ảnh.
-
-## 5. Đánh giá và tái lập số liệu
-
-Các script nằm trong `evaluation/`. Mặc định chúng đọc kết quả đã lưu nên chạy được ngay sau khi cài `requirements-api.txt`.
-
-| Lệnh | Số liệu trong báo cáo | Cần thêm |
-| --- | --- | --- |
-| `python evaluation/retrieval.py` | R@K, P@5, MRR, MAP, nDCG@20 của các chế độ; số câu trong top 20 theo mức hint | — |
-| `python evaluation/dataset_stats.py` | Thống kê dữ liệu và caption | index, caption, vector SigLIP 2 (mục 1 và 3) |
-| `python evaluation/model_time.py` | Thời gian chạy từng model | — |
-| `python evaluation/search_time.py` | Thời gian từ lúc gửi truy vấn đến khi nhận đủ 20 ảnh | — |
-| `python evaluation/agent_latency.py` | Độ trễ của tác tử lúc thi | — |
-| `python evaluation/contest.py <log.json> <scores.csv>` | Bảng xếp hạng và kết quả từng câu | log DRES và bảng điểm của cuộc thi |
-
-Đo lại thật: chạy API ở mục 3 rồi `python evaluation/retrieval.py --run`; với tốc độ model, `python evaluation/model_time.py --run` khi hai worker đã connect (worker phải được push từ mã hiện tại). Thời gian đến khi đủ ảnh đo bằng `python evaluation/search_time.py --run`, cần cả API và hai worker. Kết quả mới ghi ra tệp `*_new.json`, không ghi đè số đã công bố. Thời gian đo lại phụ thuộc GPU được cấp và mạng.
-
-`evaluation/queries.json` chứa 16 đề KIS (sáu mức hint) và nhãn liên quan, gồm đáp án trong đề và mọi frame DRES đã chấm đúng. Log DRES gốc không đưa vào repo vì có tài khoản của đội khác. Bảng phân loại lỗi được tổng hợp thủ công từ nhật ký phiên tác tử, không có script tái lập.
-
-## Ví dụ đầu vào và đầu ra
-
-```powershell
-$body = @{ search_mode = '2b'; text = 'hai người đàn ông đang nói chuyện'; limit = 3 } | ConvertTo-Json
-Invoke-RestMethod http://127.0.0.1:8100/api/images/search -Method Post -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($body))
-```
-
-Kết quả (rút gọn, mỗi phần tử còn có đường dẫn ảnh và metadata):
-
-```json
-{
-  "total": 3,
-  "items": [
-    {
-      "imageID": "day1_Kitchen_15_2116",
-      "score": 0.43273654878338136
-    },
-    {
-      "imageID": "day1_Kitchen_20_2923",
-      "score": 0.42856789705973425
-    },
-    {
-      "imageID": "day1_Kitchen_14_3225",
-      "score": 0.41773614702792394
-    }
-  ]
-}
-```
 
 ## System architecture
 
