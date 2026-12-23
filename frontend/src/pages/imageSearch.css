@@ -19,6 +19,8 @@
 .image-results-toolbar { margin-bottom: 18px; flex-wrap: wrap; }
 .image-results-toolbar h1 { font-size: 22px; margin: 0 0 5px; }
 .image-results-toolbar input[type=range] { width: 90px; }
+.image-find-id input { width: 12rem; padding: 6px 9px; color: var(--text); background: #0d0d0d; border: 1px solid var(--line); border-radius: 7px; }
+.image-find-id input:focus { outline: 1px solid var(--accent); }
 .image-pagination { margin: 18px 0; }
 .image-error { color: #b7b7b7; }
 .image-agent { margin: 16px 0; padding-bottom: 16px; border-bottom: 1px solid var(--line); gap: 9px; }

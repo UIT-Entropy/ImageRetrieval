@@ -236,7 +236,7 @@ Nhánh Qwen3-VL Embedding 2B cho ảnh và Qwen3 Embedding 4B cho caption chạy
 \[
  S_{\rm RRF}(x)=\sum_{j:x\in L_j}\frac{w_j}{60+r_j(x)}.
 \]
-Hybrid văn bản dùng trọng số caption $2$, ảnh $0{,}65$ và độ phủ $3$ nếu có danh sách độ phủ. Hybrid có ảnh query hoặc feedback dùng caption $1{,}25$ và ảnh $1$. Khoảng buổi phù hợp nhân điểm Hybrid văn bản với $1{,}15$. Khi bật reranker 2B, chỉ $K_r$ ảnh đầu được sắp lại. Top $K$ hiển thị và $K_r$ do người dùng chỉnh riêng.
+Hybrid văn bản dùng trọng số caption $2$, ảnh $0{,}65$ và độ phủ $3$ nếu có danh sách độ phủ. Hybrid có ảnh query hoặc feedback dùng caption $1{,}25$ và ảnh $1$. Khoảng buổi phù hợp nhân điểm Hybrid văn bản với $1{,}15$; ở chế độ Caption, ảnh trong khoảng đó được cộng $0{,}035$. Khi bật reranker 2B, chỉ $K_r$ ảnh đầu được sắp lại. Top $K$ hiển thị và $K_r$ do người dùng chỉnh riêng.
 
 \paragraph{5. Phản hồi bằng ảnh.}
 Trong mỗi không gian embedding ảnh, hệ thống chuẩn hóa tổng vector query và ảnh tham chiếu, cộng $0{,}75$ lần trung bình vector ảnh được thích, rồi trừ $0{,}35$ lần trung bình vector ảnh bị loại. Vector kết quả được chuẩn hóa trước khi tìm lại. Người dùng có thể cập nhật phản hồi ngay trên grid.
@@ -320,7 +320,7 @@ Thêm dấu hiệu &
 Quét và so ảnh &
 Grid chỉnh từ ba đến tám cột. Shortlist giữ ảnh cần đối chiếu. Like/dislike cập nhật vector truy vấn ngay trên tile. Preview dành cho quét nhanh. Chế độ chi tiết hiển thị metadata, object và mask. \\
 Đổi trục duyệt &
-\texttt{A}/\texttt{D} chuyển theo hạng. Nút đổi chế độ gán mũi tên trái/phải cho hạng hoặc frame kề. Grid tất cả frame mở video hiện tại. Clip mô phỏng 4 ảnh/giây có thanh tua và nút nhảy 10 frame hai chiều. \\
+Mũi tên trái/phải hoặc \texttt{A}/\texttt{D} chuyển theo hạng; \texttt{Shift} cộng mũi tên chuyển frame kề. Grid tất cả frame mở video hiện tại. Clip mô phỏng 4 ảnh/giây có thanh tua và nút nhảy 10 frame hai chiều. \\
 So các giả thuyết &
 Phiên đặt tên theo câu lưu từng lượt tìm và snapshot thứ hạng khi có. Có thể mở lại truy vấn cũ để so trước và sau khi thêm hint hoặc đổi mode. \\
 Nộp kết quả &

@@ -1,0 +1,208 @@
+{
+  "ghi_chu": "Người dùng là người bấm nộp mọi câu. nguon_dap_an cho biết đáp án đúng đến từ agent đề xuất hay thành viên tự tìm. Thời gian tính từ lúc mở câu.",
+  "tong_ket": {
+    "agent": 17,
+    "nguoi": 4,
+    "khong_giai_duoc": 1
+  },
+  "cau_hoi": [
+    {
+      "cau": "KIS01",
+      "nguon_dap_an": "agent",
+      "thoi_gian_nop_dung_s": 178.9,
+      "diem": 601.9,
+      "so_lan_nop_sai": 1,
+      "agent_de_xuat": "20_74",
+      "agent_dung": true
+    },
+    {
+      "cau": "KIS02",
+      "nguon_dap_an": "agent",
+      "thoi_gian_nop_dung_s": 178.6,
+      "diem": 602.3,
+      "so_lan_nop_sai": 1,
+      "agent_de_xuat": "14_2832",
+      "agent_dung": true
+    },
+    {
+      "cau": "KIS03",
+      "nguon_dap_an": "agent",
+      "thoi_gian_nop_dung_s": 140.0,
+      "diem": 766.7,
+      "so_lan_nop_sai": 0,
+      "agent_de_xuat": "09_669",
+      "agent_dung": true
+    },
+    {
+      "cau": "QA01",
+      "nguon_dap_an": "nguoi",
+      "thoi_gian_nop_dung_s": 270.4,
+      "diem": 618.4,
+      "so_lan_nop_sai": 1,
+      "agent_de_xuat": "2",
+      "agent_dung": false
+    },
+    {
+      "cau": "KIS04",
+      "nguon_dap_an": "khong_giai_duoc",
+      "thoi_gian_nop_dung_s": null,
+      "diem": 0.0,
+      "so_lan_nop_sai": 1,
+      "agent_de_xuat": "08_1866",
+      "agent_dung": false
+    },
+    {
+      "cau": "KIS05",
+      "nguon_dap_an": "agent",
+      "thoi_gian_nop_dung_s": 215.0,
+      "diem": 541.6,
+      "so_lan_nop_sai": 1,
+      "agent_de_xuat": "15_2164",
+      "agent_dung": true
+    },
+    {
+      "cau": "QA02",
+      "nguon_dap_an": "agent",
+      "thoi_gian_nop_dung_s": 13.8,
+      "diem": 985.6,
+      "so_lan_nop_sai": 0,
+      "agent_de_xuat": "2",
+      "agent_dung": true
+    },
+    {
+      "cau": "KIS06",
+      "nguon_dap_an": "nguoi",
+      "thoi_gian_nop_dung_s": 38.0,
+      "diem": 936.6,
+      "so_lan_nop_sai": 0,
+      "agent_de_xuat": null,
+      "agent_dung": null
+    },
+    {
+      "cau": "KIS07",
+      "nguon_dap_an": "agent",
+      "thoi_gian_nop_dung_s": 154.9,
+      "diem": 641.8,
+      "so_lan_nop_sai": 1,
+      "agent_de_xuat": "09_2868",
+      "agent_dung": true
+    },
+    {
+      "cau": "KIS08",
+      "nguon_dap_an": "agent",
+      "thoi_gian_nop_dung_s": 280.7,
+      "diem": 432.1,
+      "so_lan_nop_sai": 1,
+      "agent_de_xuat": "19_3449",
+      "agent_dung": true
+    },
+    {
+      "cau": "QA03",
+      "nguon_dap_an": "agent",
+      "thoi_gian_nop_dung_s": 121.4,
+      "diem": 873.6,
+      "so_lan_nop_sai": 0,
+      "agent_de_xuat": "4",
+      "agent_dung": true
+    },
+    {
+      "cau": "KIS09",
+      "nguon_dap_an": "agent",
+      "thoi_gian_nop_dung_s": 65.2,
+      "diem": 891.3,
+      "so_lan_nop_sai": 0,
+      "agent_de_xuat": "08_353",
+      "agent_dung": true
+    },
+    {
+      "cau": "KIS10",
+      "nguon_dap_an": "agent",
+      "thoi_gian_nop_dung_s": 116.4,
+      "diem": 806.0,
+      "so_lan_nop_sai": 0,
+      "agent_de_xuat": "08_1843",
+      "agent_dung": true
+    },
+    {
+      "cau": "QA04",
+      "nguon_dap_an": "agent",
+      "thoi_gian_nop_dung_s": 47.3,
+      "diem": 950.7,
+      "so_lan_nop_sai": 0,
+      "agent_de_xuat": "4",
+      "agent_dung": true
+    },
+    {
+      "cau": "KIS11",
+      "nguon_dap_an": "agent",
+      "thoi_gian_nop_dung_s": 69.2,
+      "diem": 884.7,
+      "so_lan_nop_sai": 0,
+      "agent_de_xuat": "08_6",
+      "agent_dung": true
+    },
+    {
+      "cau": "KIS12",
+      "nguon_dap_an": "agent",
+      "thoi_gian_nop_dung_s": 111.5,
+      "diem": 814.2,
+      "so_lan_nop_sai": 0,
+      "agent_de_xuat": "19_747",
+      "agent_dung": true
+    },
+    {
+      "cau": "KIS13",
+      "nguon_dap_an": "agent",
+      "thoi_gian_nop_dung_s": 175.6,
+      "diem": 707.3,
+      "so_lan_nop_sai": 0,
+      "agent_de_xuat": "13_2686",
+      "agent_dung": true
+    },
+    {
+      "cau": "QA05",
+      "nguon_dap_an": "nguoi",
+      "thoi_gian_nop_dung_s": 327.3,
+      "diem": 559.0,
+      "so_lan_nop_sai": 1,
+      "agent_de_xuat": null,
+      "agent_dung": null
+    },
+    {
+      "cau": "KIS14",
+      "nguon_dap_an": "nguoi",
+      "thoi_gian_nop_dung_s": 166.3,
+      "diem": 722.8,
+      "so_lan_nop_sai": 0,
+      "agent_de_xuat": "09_2276",
+      "agent_dung": false
+    },
+    {
+      "cau": "KIS15",
+      "nguon_dap_an": "agent",
+      "thoi_gian_nop_dung_s": 147.8,
+      "diem": 753.7,
+      "so_lan_nop_sai": 0,
+      "agent_de_xuat": "15_1819",
+      "agent_dung": true
+    },
+    {
+      "cau": "KIS16",
+      "nguon_dap_an": "agent",
+      "thoi_gian_nop_dung_s": 84.8,
+      "diem": 858.7,
+      "so_lan_nop_sai": 0,
+      "agent_de_xuat": "20_848",
+      "agent_dung": true
+    },
+    {
+      "cau": "QA06",
+      "nguon_dap_an": "agent",
+      "thoi_gian_nop_dung_s": 82.9,
+      "diem": 913.7,
+      "so_lan_nop_sai": 1,
+      "agent_de_xuat": "8",
+      "agent_dung": true
+    }
+  ]
+}
