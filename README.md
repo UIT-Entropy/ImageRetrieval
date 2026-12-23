@@ -136,7 +136,7 @@ Các script nằm trong `evaluation/`. Mặc định chúng đọc kết quả �
 
 | Lệnh | Số liệu trong báo cáo | Cần thêm |
 | --- | --- | --- |
-| `python evaluation/retrieval.py` | R@K, MRR của các chế độ; số câu trong top 20 theo mức hint | — |
+| `python evaluation/retrieval.py` | R@K, P@5, MRR, MAP, nDCG@20 của các chế độ; số câu trong top 20 theo mức hint | — |
 | `python evaluation/dataset_stats.py` | Thống kê dữ liệu và caption | index, caption, vector SigLIP 2 (mục 1 và 3) |
 | `python evaluation/model_time.py` | Thời gian chạy từng model | — |
 | `python evaluation/search_time.py` | Thời gian từ lúc gửi truy vấn đến khi nhận đủ 20 ảnh | — |
