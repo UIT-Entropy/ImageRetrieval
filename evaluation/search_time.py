@@ -67,7 +67,9 @@ def measure():
         print(f'{i + 1}/{len(texts)}', flush=True)
     return {mode: {'n': len(values),
                    **{key: round(statistics.median(v[key] for v in values)) for key in ('rank_ms', 'shown_ms')},
-                   'shown_max_ms': round(max(v['shown_ms'] for v in values))}
+                   'shown_mean_ms': round(statistics.mean(v['shown_ms'] for v in values)),
+                   'shown_max_ms': round(max(v['shown_ms'] for v in values)),
+                   'shown_samples_ms': [round(v['shown_ms']) for v in values]}
             for mode, values in rows.items()}
 
 
@@ -83,9 +85,9 @@ def main():
         saved.write_text(json.dumps(summary, indent=1), encoding='utf-8')
     else:
         summary = json.loads(saved.read_text(encoding='utf-8'))
-    print('Trung vị (ms)        số lượt   có bảng hạng   đủ ảnh   chậm nhất')
+    print('Trung vị (ms)        số lượt   có bảng hạng   đủ ảnh (trung vị)   đủ ảnh (trung bình)   chậm nhất')
     for mode, row in summary.items():
-        print(f"{MODES[mode][0]:20} {row['n']:7} {row['rank_ms']:14} {row['shown_ms']:8} {row['shown_max_ms']:11}")
+        print(f"{MODES[mode][0]:20} {row['n']:7} {row['rank_ms']:14} {row['shown_ms']:19} {row['shown_mean_ms']:21} {row['shown_max_ms']:11}")
 
 
 if __name__ == '__main__':
