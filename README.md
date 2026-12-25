@@ -11,10 +11,8 @@
 
 ## Cài đặt và dựng chỉ mục
 
-Windows PowerShell, Git, Python 3.11 và Node.js 22.12 trở lên.
+Cần Python 3.11 và Node.js 22.12 trở lên. Giải nén gói mã nguồn, rồi mở PowerShell tại thư mục chứa README này.
 
-    git clone https://github.com/UIT-Entropy/ImageRetrieval.git
-    cd ImageRetrieval
     py -3.11 -m venv .venv
     .\.venv\Scripts\python.exe -m pip install -r source/image_retrieval/requirements-api.txt
     npm --prefix frontend ci
@@ -32,7 +30,7 @@ Windows PowerShell, Git, Python 3.11 và Node.js 22.12 trở lên.
     Expand-Archive "$out/caption-qwen4b.zip" -DestinationPath $out
     .\.venv\Scripts\python.exe source/image_retrieval/caption_index.py "$out/captions_castle5000.json" "$out/caption-kaggle-qwen4b"
 
-Dữ liệu và vector có sẵn tại [Release data-v1](https://github.com/UIT-Entropy/ImageRetrieval/releases/tag/data-v1).
+Các lệnh trên tải dữ liệu và vector từ [Release data-v1](https://github.com/UIT-Entropy/ImageRetrieval/releases/tag/data-v1).
 
 ## Chạy bằng GPU Kaggle
 
