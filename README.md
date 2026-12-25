@@ -66,8 +66,8 @@ Agent là tùy chọn. Sau khi cài và đăng nhập CLI, đặt QUERY_AGENT_PR
 
 Chạy các lệnh dưới đây từ thư mục repo. Lệnh đầu đọc kết quả đã lưu. Hai lệnh có --run cần backend profile multi và cả hai worker Kaggle đang hoạt động.
 
-    .\.venv\Scripts\python.exe evaluation/retrieval.py
-    .\.venv\Scripts\python.exe evaluation/retrieval.py --run
-    .\.venv\Scripts\python.exe evaluation/search_time.py --run
+    .\.venv\Scripts\python.exe -X utf8 evaluation/retrieval.py
+    .\.venv\Scripts\python.exe -X utf8 evaluation/retrieval.py --run
+    .\.venv\Scripts\python.exe -X utf8 evaluation/search_time.py --run
 
 [Tập truy vấn và nhãn liên quan](evaluation/queries.json) · [Kết quả đã lưu](evaluation/results) · [Kiến trúc hệ thống](docs/system_architecture.pdf)
